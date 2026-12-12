@@ -9,17 +9,26 @@ Unity の CompactionProbe が /sim/compaction_probe に送る記録を CSV に�
 
 保存する CSV の列は、これまで Unity 側が書き出していたファイルと同じ。
 setup の request_id と一致するメッセージだけを保存するので、前のエピソードの記録は混ざらない。
+
+HeightGridProbe（Unity、/sim/height_grid、T57）の記録も同じ形なので、HeightGridRecorder として同じ処理で保存する。
 """
 import json
 import threading
 
 
 class CompactionRecorder:
+    KEY = "compaction"           # episodes.jsonl の要約の列名の頭（compaction_path など）
+    LABEL = "締固め"
+
     def __init__(self, iface):
         self.lock = threading.Lock()
         self.active = False
         self.final = threading.Event()
-        iface.probe_listeners.append(self._on_probe)
+        self._listeners(iface).append(self._on_probe)
+
+    @staticmethod
+    def _listeners(iface):
+        return iface.probe_listeners
 
     def start(self, path, request_id):
         with self.lock:
@@ -60,6 +69,17 @@ class CompactionRecorder:
             self.active = False
             self.file.close()
         if not got_final:
-            print(f"注意: 締固めの最後の記録が届きませんでした（{self.path}）")
-        return {"compaction_path": self.path, "compaction_snapshots": self.snapshots,
-                "compaction_rows": self.rows, "compaction_final": got_final}
+            print(f"注意: {self.LABEL}の最後の記録が届きませんでした（{self.path}）")
+        k = self.KEY
+        return {f"{k}_path": self.path, f"{k}_snapshots": self.snapshots,
+                f"{k}_rows": self.rows, f"{k}_final": got_final}
+
+
+class HeightGridRecorder(CompactionRecorder):
+    """HeightGridProbe の高さのグリッド（列：sim_time,phase,edge_x,edge_y,x,y,h_vis,h_terrain）を保存する（T57）"""
+    KEY = "heightgrid"
+    LABEL = "高さのグリッド"
+
+    @staticmethod
+    def _listeners(iface):
+        return iface.grid_listeners

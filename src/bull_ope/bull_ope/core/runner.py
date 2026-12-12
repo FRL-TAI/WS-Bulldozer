@@ -5,7 +5,7 @@
 0. シーンの読み込み直し(機体・地形・AGX の状態をすべて初期状態に戻す)
 1. 設定（土質・地形の加工）
 2. 地面高さの計測
-3. 記録開始（エピソードの CSV と、RECORD_COMPACTION のエピソードでは締固めの CSV）
+3. 記録開始（エピソードの CSV と、RECORD_COMPACTION のエピソードでは締固めの CSV、RECORD_HEIGHT_GRID のエピソードでは高さのグリッドの CSV）
 4. 排土板を下げる
 5. 走行
 6. 排土板を上げる
@@ -21,7 +21,7 @@ import numpy as np
 
 from .. import config as C
 from ..episodes import Command, Observation
-from ..recording.compaction_recorder import CompactionRecorder
+from ..recording.compaction_recorder import CompactionRecorder, HeightGridRecorder
 from ..recording.recorder import Recorder
 
 
@@ -42,6 +42,7 @@ class EpisodeRunner:
         self.iface = iface
         self.recorder = Recorder(iface)
         self.compaction = CompactionRecorder(iface)
+        self.heightgrid = HeightGridRecorder(iface)   # T57
 
     # ----- 補助関数 -----
     def _phase(self, phase):
@@ -194,6 +195,10 @@ class EpisodeRunner:
             if episode.RECORD_COMPACTION:
                 comp_path = os.path.splitext(csv_path)[0] + "_compaction.csv"
                 self.compaction.start(comp_path, st.get("request_id"))
+            # 高さのグリッド（T57）も、Unity の HeightGridProbe が phase "lowering" から送り始める
+            if episode.RECORD_HEIGHT_GRID:
+                grid_path = os.path.splitext(csv_path)[0] + "_heightgrid.csv"
+                self.heightgrid.start(grid_path, st.get("request_id"))
         summary = {
             "ground_h0": h0, **labels,
             # 開始位置・向き（読み込み直しで毎回同じ状態から始まっているかの記録）
@@ -247,6 +252,7 @@ class EpisodeRunner:
         except BaseException:
             # エラーや Ctrl+C で止まった場合は、最後の記録を待たずに締固めの CSV を閉じる
             self.compaction.finish(timeout=0)
+            self.heightgrid.finish(timeout=0)
             raise
         finally:
             # 7. 記録終了（エラーや Ctrl+C で止まった場合も必ず実行する）
@@ -256,4 +262,5 @@ class EpisodeRunner:
         # done にすると、Unity の CompactionProbe が最後の記録（final）を送る。それを受け取ってから閉じる
         self._phase("done")
         summary.update(self.compaction.finish(timeout=3.0))
+        summary.update(self.heightgrid.finish(timeout=3.0))
         return summary

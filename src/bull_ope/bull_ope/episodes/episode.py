@@ -87,6 +87,8 @@ class Episode(ABC):
     REQUIRES_GRID_CONTROL = False   # terrain_ops で締固めを操作するなら True
     RECORD_COMPACTION = False       # True なら Unity の CompactionProbe が地形の高さと締固めの程度を記録し、
                                     # エピソードの CSV の隣に <名前>_compaction.csv として保存する
+    RECORD_HEIGHT_GRID = False      # True なら Unity の HeightGridProbe が粒子を含む地表の高さを格子で記録し、
+                                    # エピソードの CSV の隣に <名前>_heightgrid.csv として保存する（T57）
     MAX_DISTANCE = 10.0             # 走行距離 [m]
     TIMEOUT = 60.0                  # 走行時間の上限 [s]
 
@@ -124,4 +126,5 @@ class Episode(ABC):
         d.update({f"param_{k}": v for k, v in self.params.items()})
         d["n_terrain_ops"] = len(self.terrain_ops())
         d["record_compaction"] = bool(self.RECORD_COMPACTION)
+        d["record_height_grid"] = bool(self.RECORD_HEIGHT_GRID)
         return d

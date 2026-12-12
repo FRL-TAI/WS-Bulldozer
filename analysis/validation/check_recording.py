@@ -10,6 +10,7 @@
   4. 一定の列          5. ラベル              6. 進行状況の順番     7. 走行時間
   8. 折り返し（往復するエピソード ex_compaction_passes*・ex_compaction_then_cut* だけ）
   9. 締固めの記録（締固めの記録を取る設定のエピソードだけ）
+  10. 高さのグリッドの記録（高さのグリッドを取る設定のエピソードだけ。T57）
 
 折り返しでは、次のどれかに当たる記録を NG にする
 ( notes の decisions/2026-11-18_折り返しは進みの判定の別名版と失敗の検出で直す.md ) 。
@@ -37,6 +38,9 @@ episodes.jsonl がない、その CSV の行がない、または record_compact
 限界：collect_data を使わずに取った記録（test_episode で単発で取った記録、v2 の確かめの turnaround_v2/ など）には
 episodes.jsonl がないので、この項目は判定されない。その記録を点検するときは、隣の <名前>_compaction.csv の有無を自分で確かめる
 （本番の再取得は collect_data で行うので影響しない。notes の T33）。
+
+高さのグリッドの記録も同じ考え方で、episodes.jsonl の record_height_grid が true なら、heightgrid_rows が 0
+（または値がない）か heightgrid_final が false なら NG にする。record_height_grid の値がない記録（T57 より前）は判定しない。
 
 エラーで途中終了したエピソードの CSV も点検できる ( 途中で切れていないか、NaN がないかの確認 ) 
 """
@@ -185,21 +189,31 @@ def episode_summary(path):
     return _JSONL_CACHE[d].get(os.path.basename(path))
 
 
-def check_compaction_record(path):
-    """締固めの記録を取る設定のエピソードで、Unity から記録が届いたかを確かめる。対象外なら None"""
+def check_probe_record(path, flag="record_compaction", key="compaction", label="締固め"):
+    """Unity の記録（締固め・高さのグリッド）を取る設定のエピソードで、記録が届いたかを確かめる。対象外なら None"""
     r = episode_summary(path)
-    if r is None or r.get("record_compaction") is not True:
+    if r is None or r.get(flag) is not True:
         return None
-    rows, final = r.get("compaction_rows"), r.get("compaction_final")
-    detail = f"compaction_rows {rows}、compaction_final {final}"
+    rows, final = r.get(f"{key}_rows"), r.get(f"{key}_final")
+    detail = f"{key}_rows {rows}、{key}_final {final}"
     problems = []
     if not rows:
-        problems.append("締固めの記録が届いていない（compaction_rows が 0 または値がない）")
+        problems.append(f"{label}の記録が届いていない（{key}_rows が 0 または値がない）")
     if final is not True:
-        problems.append("締固めの最後の記録が届いていない（compaction_final が true でない）")
+        problems.append(f"{label}の最後の記録が届いていない（{key}_final が true でない）")
     if problems:
         return "NG", "；".join(problems) + "。" + detail
     return "OK", detail
+
+
+def check_compaction_record(path):
+    """締固めの記録を取る設定のエピソードで、Unity から記録が届いたかを確かめる。対象外なら None"""
+    return check_probe_record(path)
+
+
+def check_height_grid_record(path):
+    """高さのグリッドを取る設定のエピソードで、Unity から記録が届いたかを確かめる（T57）。対象外なら None"""
+    return check_probe_record(path, "record_height_grid", "heightgrid", "高さのグリッド")
 
 
 def check_file(path, soil):
@@ -327,6 +341,11 @@ def check_file(path, soil):
     comp = check_compaction_record(path)
     if comp is not None:
         res.append(("締固めの記録", *comp))
+
+    # 10. 高さのグリッドの記録（T57）
+    grid = check_height_grid_record(path)
+    if grid is not None:
+        res.append(("高さのグリッドの記録", *grid))
 
     return name, df, res
 
