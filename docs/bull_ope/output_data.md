@@ -33,6 +33,7 @@ run_<日時>_<実行名>/
 ├ ep0000_dataset_flat_cut.csv   時系列データ（1エピソード1ファイル）
 ├ ep0001_dataset_flat_cut.csv
 ├ ep0002_<名前>_compaction.csv  締固めの記録（RECORD_COMPACTION のエピソードだけ）
+├ ep0002_<名前>_heightgrid.csv  高さのグリッドの記録（RECORD_HEIGHT_GRID のエピソードだけ。README の 3.4）
 └ check_collection.md など  点検の結果（run_production.sh や点検のスクリプトが作る）
 ```
 
@@ -49,6 +50,7 @@ run_<日時>_<実行名>/
 | `param_*` | 操作のパラメータ（エピソードの種類による。例：`dataset_flat_cut` は `param_depth`・`param_speed`、`dataset_flat_piecewise` は `param_depths`・`param_speeds`（3区間のリスト）、`dataset_pile_push` は `param_pile_start`・`param_pile_length`・`param_pile_height`・`param_depth`・`param_speed`） |
 | `n_terrain_ops` | 地形の加工の件数 |
 | `record_compaction` | 締固めを記録するエピソードか（`RECORD_COMPACTION`） |
+| `record_height_grid` | 高さのグリッドを記録するエピソードか（`RECORD_HEIGHT_GRID`。T57 より前の記録にはない） |
 | `ground_h0` | 切削深さの基準とした地面の高さ [m] |
 | `label_c`、`label_phi`、`label_rho0`、`label_swell`、`label_E0`、`label_KE`、`label_NE` | AGX から読み戻した土質（ラベル） |
 | `label_maxDensity` | AGX から読み戻した締固めの上限の密度 maxDensity [kg/m³]。Unity は (2000/1474)·ρ にする（締固めの程度の上限はどの ρ でも約 1.357。`config.MAX_DENSITY_PER_DENSITY`）。この列を足す前の記録にはない（そのときの maxDensity は、上書きしたエピソードを除きシーンの 2,000 で一定） |
@@ -58,6 +60,7 @@ run_<日時>_<実行名>/
 | `rows`、`path` | 時系列データの行数とパス |
 | `cut_compaction_steps`、`cut_compaction_min`、`cut_compaction_max`、`cut_compaction_below1_frac`、`cut_compaction_first_cross_t` | 削っている層の締固めの程度（`state_cut_compaction_mean`）の、running 中の集計（下の「削っている層の締固め」） |
 | `compaction_path`、`compaction_snapshots`、`compaction_rows`、`compaction_final` | 締固めの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_compaction` のエピソードだけ） |
+| `heightgrid_path`、`heightgrid_snapshots`、`heightgrid_rows`、`heightgrid_final` | 高さのグリッドの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_height_grid` のエピソードだけ） |
 | `status` | `ok`、`skipped: 理由`、`error: 内容` |
 
 - `label_E0`：既定の硬化の設定（KE 1・NE 0.0833）では、削っている最中の地山の実際の剛性は E0 より小さい（notes の docs/phase0.md §3.4）。

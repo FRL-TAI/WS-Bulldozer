@@ -79,16 +79,21 @@ def list_targets(paths):
     return out
 
 
-def settled_cut_rows(df):
+def settled_cut_rows(df, allow_nonpositive=False):
+    """走行中で、走り出し・目標深さの変化から SETTLE 秒たった行。
+
+    allow_nonpositive=False（既定）：目標深さが正の行だけ（削る作業）。
+    allow_nonpositive=True：目標深さが 0 以下の行も使う（刃先を地面より上に置く作業。T56）。
+    """
     run = df[df["phase"] == "running"].reset_index(drop=True)
-    if len(run) < 100 or run["target_depth"].max() <= 0:
+    if len(run) < 100 or (not allow_nonpositive and run["target_depth"].max() <= 0):
         return None
     t, tgt = run["t"].to_numpy(), run["target_depth"].to_numpy()
     keep, lc = np.zeros(len(run), bool), t[0]
     for i in range(len(run)):
         if i > 0 and abs(tgt[i] - tgt[i - 1]) > 1e-9:
             lc = t[i]
-        keep[i] = t[i] - lc >= SETTLE and tgt[i] > 0
+        keep[i] = t[i] - lc >= SETTLE and (allow_nonpositive or tgt[i] > 0)
     return run[keep]
 
 

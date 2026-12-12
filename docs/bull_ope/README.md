@@ -148,6 +148,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | `/d37pxi_24/global_pose` | `nav_msgs/Odometry` | 受信 | 車体の位置・姿勢（約 38 Hz）。速度の欄は OperaSim では 0 のままなので、速度は `bull_ope` が位置の変化から計算する |
 | `/sim/episode_status` | `std_msgs/String`（JSON） | 受信 | Unity の状態（5 Hz と、指令の処理直後）。AGX から読み戻した土質など |
 | `/sim/compaction_probe` | `std_msgs/String`（JSON） | 受信 | 締固めの記録（`RECORD_COMPACTION` のエピソードだけ。[3.3](#33-締固めの記録_compactioncsv)） |
+| `/sim/height_grid` | `std_msgs/String`（JSON） | 受信 | 高さのグリッドの記録（`RECORD_HEIGHT_GRID` のエピソードだけ。[3.4](#34-高さのグリッドの記録_heightgridcsv)） |
 | `/d37pxi_24/cmd_vel` | `geometry_msgs/Twist` | 送信 | 前進・後退の速度（`linear.x`）と旋回の角速度（`angular.z`） |
 | `/d37pxi_24/blade_cmd` | `com3_msgs/JointCmd` | 送信 | 排土板の速度指令（`control_type = 1`）。OperaSim は配列の順番 [0] lift、[1] tilt、[2] angle で読むので、必ず3要素で送る |
 | `/sim/episode_cmd` | `std_msgs/String`（JSON） | 送信 | Unity への指令（下の表） |
@@ -275,6 +276,32 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 
 解析は `analysis/phase0/` のスクリプト（`check_compaction.py`、`check_track_settlement.py` など）で行う（[analysis/README.md](../../analysis/README.md)）。
 
+
+### 3.4 高さのグリッドの記録（*_heightgrid.csv）
+クラス属性 `RECORD_HEIGHT_GRID` が True のエピソード（`ex_heightgrid_check_pile_push`・`ex_screen_*`）では、Unity の `HeightGridProbe`（`Assets/Research/DataCollection/Scripts/Terrain/HeightGridProbe.cs`）が、粒子を含む地表の高さを格子で `/sim/height_grid` に送る（T57）。`bull_ope` の `HeightGridRecorder`（`recording/compaction_recorder.py`）がそれを受け取り、時系列データの CSV の隣に `<時系列データの名前>_heightgrid.csv` として保存する。送り方・混ざらない仕組み・閉じ方は締固めの記録（3.3）と同じ。
+
+| 項目 | 内容 |
+| --- | --- |
+| 送る条件 | `setup` の指令で `record_height_grid` が true のエピソード（`HeightGridProbe` が `/sim/episode_cmd` の setup を自分で読む。`SimEpisodeManager` はこの項目を無視する） |
+| 送る間隔 | 下げ始め（phase が `lowering` になった最初のステップ。開始時の格子）、シミュレーション時刻で 0.5 秒ごと（Unity 側の `sampleInterval`。T57 の確認では 1 秒）、phase が `done` になった時点（`final: true`） |
+| 範囲 | エピソード座標系（setup 時の刃先の中点が原点、`base_link` の前方を水平にした向きが x、左方が y。地形の加工と同じ）で、x −1〜17 m・y ±2.5 m、0.3125 m おき（58 × 17 = 986 点） |
+
+**CSV の列**（1行 = 1回の記録の1点）
+
+| 列 | 内容 |
+| --- | --- |
+| `sim_time` | 記録した時刻 [s]。AGX の時刻（`getTimeStamp`。締固めの記録と同じ）で、時系列データの `sim_time`（blade_state）とは基準が違う（下の「時刻の合わせ方」） |
+| `phase` | そのときの進行状況（`lowering`・`running`・`raising`・`done`） |
+| `edge_x`、`edge_y` | その時点の刃先の中点の位置 [m]（上の座標） |
+| `x`、`y` | 格子の点の位置 [m]（上の座標） |
+| `h_vis` | 粒子を含む地表の高さ [m]（ワールド座標）。`getSoilParticleBoundedHeightField` と地形の高さの大きいほう（時系列データの `ground_vis_*` と同じ計算） |
+| `h_terrain` | 地形だけの高さ [m]（ワールド座標） |
+
+- **時刻の合わせ方**：格子の最初の記録と時系列データの最初の行は、どちらも phase が `lowering` になった時点なので、両方の最初の時刻の差を引いて合わせる（T57 で、刃先の進みの差は最大 1.1 cm）。
+- `episodes.jsonl` には `record_height_grid`（エピソードの設定）と、`heightgrid_path`・`heightgrid_snapshots`・`heightgrid_rows`・`heightgrid_final`（受け取った回数・行数・最後の記録が届いたか）が入る。
+- `analysis/validation/check_recording.py` の項目「10. 高さのグリッドの記録」は、`record_height_grid` が true なのに行が 0、または final が届いていなければ NG にする。
+- 盛土を `loose_layer_rect` で積んだ場合、開始時の格子の体積は「value × 面積」（緩い状態の厚さ）に合う（value × 面積 × 膨張率ではない。T57）。
+- 読み込みと形の特徴量（`peak_height`・`front_slope`・`side_spill`）の関数は `analysis/screening/heightgrid.py`。
 
 ## 4. その他のドキュメント
 - **[エピソード](episodes.md)**

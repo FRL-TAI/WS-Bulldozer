@@ -41,7 +41,7 @@ MAX_DENSITY_PER_DENSITY = 2000.0 / 1474.0
 
 # ---------------- 派生量の計算 ----------------
 TRACK_JOINTS = ("right_track", "left_track")
-SPROCKET_RADIUS = None   # 起動輪の半径 [m]。分かったら設定するとスリップ率を計算する
+SPROCKET_RADIUS = 0.352  # 起動輪の半径 [m]（T55 で確認）。スリップ率 slip_ratio の計算に使う
 
 # ---------------- シーンの読み込み直し ----------------
 RELOAD_TIMEOUT = 60.0    # シーンの読み込み直しを待つ時間の上限 [s]（実時間）
