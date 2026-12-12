@@ -14,9 +14,15 @@
 
 エピソード名は ex_design_d<深さ cm>_<点>（例：ex_design_d9_base、ex_design_d12_hard）。
 決定：notes の decisions/2026-12-13_推定の作業の設計の基準.md
+
+【T62：既知とした量のずれの感度】確定した作業（12 cm）だけに、ρ の点（基準 ±100 kg/m³）と、
+地山の元の締固めの程度の点（基準 1 ± 0.03、phase1 の締固めの列と同じ compaction_rect、地表から 0.8 m）を足す。
+締固めの範囲は、開始時の履帯の後ろから 16 m 進んだ刃先の先までを覆う（x −5〜18 m）。
+Unity 側では maxDensity = 1.357·ρ（案D）になるので、ρ の点でも締固めの上限は変わらない。
+決定：notes の decisions/2026-12-13_推定の作業を12cm・8.125mに確定する.md
 """
 from ..episode import Command, Episode
-from .ex_ident_flat_cut import BASE_SOIL, POINTS
+from .ex_ident_flat_cut import BASE_SOIL, POINTS, CompactionMixin
 
 L_MAX = 16.0
 DESIGN_DEPTHS = {"d6": 0.06, "d9": 0.09, "d12": 0.12}
@@ -26,6 +32,17 @@ EDGE_SOILS = {
     "hard": {"cohesion": 30000.0, "friction_angle_deg": 49.98, "density": 1900.0},
     "soft": {"cohesion": 0.0, "friction_angle_deg": 25.0, "density": 1200.0},
 }
+# T62：既知とした量の点（深さ 12 cm だけ）
+SENS_DEPTHS = ("d12",)
+SENS_SOIL_POINTS = {
+    "rho_m100": {"density": 1374.0},   # ρ − 100 kg/m³
+    "rho_p100": {"density": 1574.0},   # ρ + 100 kg/m³
+}
+SENS_COMPACTION_POINTS = {
+    "k_m0p03": 0.97,   # 地山の元の締固めの程度 − 0.03
+    "k_p0p03": 1.03,   # 地山の元の締固めの程度 + 0.03
+}
+SENS_COMPACTION_RECT = (-5.0, 18.0, -2.5, 2.5)   # エピソード座標の x_start, x_end, y_min, y_max [m]
 
 
 class _Design(Episode):
@@ -44,20 +61,25 @@ class _Design(Episode):
         return Command(speed=self.SPEED, depth=self.DEPTH)
 
 
-def _make(dkey, depth, key, change):
+def _make(dkey, depth, key, change, compaction=None):
     soil = dict(BASE_SOIL)
     soil.update(change)
     desc = "、".join(f"{k}={v:g}" for k, v in change.items()) or "基準（dirt_1）"
+    if compaction is not None:
+        desc = f"地山の元の締固めの程度 {compaction:g}"
     attrs = {
         "__module__": __name__,
         "__doc__": f"推定の作業の候補 {dkey}：{desc}",
         "name": f"ex_design_{dkey}_{key}",
-        "description": f"【T60】深さ {depth * 100:g} cm で {L_MAX:g} m 削る（{desc}）",
+        "description": f"【{'T60' if key in DESIGN_POINTS or key in EDGE_SOILS else 'T62'}】深さ {depth * 100:g} cm で {L_MAX:g} m 削る（{desc}）",
         "SOIL_RANGES": {k: (v, v) for k, v in soil.items()},   # 下限 = 上限 で固定
         "DEPTH": depth,
         "POINT": key,
     }
-    return type(f"Design_{dkey}_{key}", (_Design,), attrs)
+    if compaction is None:
+        return type(f"Design_{dkey}_{key}", (_Design,), attrs)
+    attrs.update(COMPACTION=float(compaction), COMPACTION_RECT=SENS_COMPACTION_RECT)
+    return type(f"Design_{dkey}_{key}", (CompactionMixin, _Design), attrs)
 
 
 for _dkey, _depth in DESIGN_DEPTHS.items():
@@ -66,4 +88,12 @@ for _dkey, _depth in DESIGN_DEPTHS.items():
         globals()[_cls.__name__] = _cls
     for _key, _change in EDGE_SOILS.items():
         _cls = _make(_dkey, _depth, _key, _change)
+        globals()[_cls.__name__] = _cls
+
+for _dkey in SENS_DEPTHS:
+    for _key, _change in SENS_SOIL_POINTS.items():
+        _cls = _make(_dkey, DESIGN_DEPTHS[_dkey], _key, _change)
+        globals()[_cls.__name__] = _cls
+    for _key, _val in SENS_COMPACTION_POINTS.items():
+        _cls = _make(_dkey, DESIGN_DEPTHS[_dkey], _key, {}, compaction=_val)
         globals()[_cls.__name__] = _cls
