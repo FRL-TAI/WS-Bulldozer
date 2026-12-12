@@ -15,6 +15,10 @@ base・c_m1p5・c_p1p5・rho_m70・rho_p70（phase1 の刻みと同じ）。φ �
   s3 刃の高さ  ：盛土の前端から 1 m（4.0 m）までは地面の高さ、そこから盛土の後端（5.0 m）までは地面から +0.15 m、
                  そのあとは地面の高さ。0.5 m/s で 14 m 進む。
 エピソード名は ex_screen_<案>_<点>（例：ex_screen_s2_rho_p70）。
+
+【T58】刃の深さを変えた試し押し：s0 と同じ（0.5 m/s で一定、14 m）で、目標深さだけを 0.00・0.02・0.05 m
+（正が地面より下）にする。エピソード名は ex_screen_d<深さ cm>_<点>（ex_screen_d0_*・d2_*・d5_*）。
+決定：notes の decisions/2026-12-13_盛土と地山の土質を同一としブレードを地面より下げてよいとする.md
 決定：notes の decisions/2026-12-12_cとρを分ける案をふるい分けの実験で選ぶ.md、
       decisions/2026-12-12_T55の結果とT56の設計の見直し.md、decisions/2026-12-12_T57の未解決の扱いと刃の前の体積の扱い.md
 """
@@ -138,6 +142,16 @@ def _make(base, plan, key):
     }
     return type(f"Screen_{plan}_{key}", (base,), attrs)
 
+
+# T58：深さ違い（s0 と同じ動き）
+T58_DEPTHS = {"d0": 0.00, "d2": 0.02, "d5": 0.05}
+for _plan, _depth in T58_DEPTHS.items():
+    _DESC[_plan] = f"基準の動きで目標深さ {_depth:.2f} m（地面より下）"
+    _base = type(f"_Screen_{_plan}", (_Screen,), {"__module__": __name__, "DEPTH": _depth, "PLAN": _plan})
+    for _key in SCREEN_POINTS:
+        _cls = _make(_base, _plan, _key)
+        _cls.description = f"【T58】3 m 先の盛土（2 m × 0.3 m）を目標深さ {_depth:.2f} m で押す。0.5 m/s で一定（{_key}）"
+        globals()[_cls.__name__] = _cls
 
 for _plan, _base in (("s0", _Screen), ("s1", _ScreenS1), ("s2", _ScreenS2), ("s3", _ScreenS3)):
     for _key in SCREEN_POINTS:
