@@ -20,6 +20,10 @@
 締固めの範囲は、開始時の履帯の後ろから 16 m 進んだ刃先の先までを覆う（x −5〜18 m）。
 Unity 側では maxDensity = 1.357·ρ（案D）になるので、ρ の点でも締固めの上限は変わらない。
 決定：notes の decisions/2026-12-13_推定の作業を12cm・8.125mに確定する.md
+
+【T63：s の感度】確定した作業（12 cm）に、膨張率 s の点（基準 1.28 ± 0.06、phase1 の s_m0p06・s_p0p06 と同じ値）を足す。
+ρ の点は T62 と同じ名前のまま回し足す（記録は data/design/t63/）。
+決定：notes の decisions/2026-12-13_T62の未解決の扱い.md
 """
 from ..episode import Command, Episode
 from .ex_ident_flat_cut import BASE_SOIL, POINTS, CompactionMixin
@@ -37,6 +41,8 @@ SENS_DEPTHS = ("d12",)
 SENS_SOIL_POINTS = {
     "rho_m100": {"density": 1374.0},   # ρ − 100 kg/m³
     "rho_p100": {"density": 1574.0},   # ρ + 100 kg/m³
+    "s_m0p06": {"swell_factor": 1.22},  # s − 0.06（T63）
+    "s_p0p06": {"swell_factor": 1.34},  # s + 0.06（T63）
 }
 SENS_COMPACTION_POINTS = {
     "k_m0p03": 0.97,   # 地山の元の締固めの程度 − 0.03
@@ -71,7 +77,7 @@ def _make(dkey, depth, key, change, compaction=None):
         "__module__": __name__,
         "__doc__": f"推定の作業の候補 {dkey}：{desc}",
         "name": f"ex_design_{dkey}_{key}",
-        "description": f"【{'T60' if key in DESIGN_POINTS or key in EDGE_SOILS else 'T62'}】深さ {depth * 100:g} cm で {L_MAX:g} m 削る（{desc}）",
+        "description": f"【{'T60' if key in DESIGN_POINTS or key in EDGE_SOILS else ('T63' if key.startswith('s_') else 'T62')}】深さ {depth * 100:g} cm で {L_MAX:g} m 削る（{desc}）",
         "SOIL_RANGES": {k: (v, v) for k, v in soil.items()},   # 下限 = 上限 で固定
         "DEPTH": depth,
         "POINT": key,
