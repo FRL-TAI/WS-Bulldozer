@@ -283,7 +283,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | 項目 | 内容 |
 | --- | --- |
 | 送る条件 | `setup` の指令で `record_height_grid` が true のエピソード（`HeightGridProbe` が `/sim/episode_cmd` の setup を自分で読む。`SimEpisodeManager` はこの項目を無視する） |
-| 送る間隔 | 下げ始め（phase が `lowering` になった最初のステップ。開始時の格子）、シミュレーション時刻で 0.5 秒ごと（Unity 側の `sampleInterval`。T57 の確認では 1 秒）、phase が `done` になった時点（`final: true`） |
+| 送る間隔 | 下げ始め（phase が `lowering` になった最初のステップ。開始時の格子）、シミュレーション時刻で 0.5 秒ごと（Unity 側の `sampleInterval`。T57 の確認では 1 秒。20 ms の刻みで「0.5 秒以上たったら」と判定するので、実際は 0.52 秒おき）、phase が `done` になった時点（`final: true`） |
 | 範囲 | エピソード座標系（setup 時の刃先の中点が原点、`base_link` の前方を水平にした向きが x、左方が y。地形の加工と同じ）で、x −1〜17 m・y ±2.5 m、0.3125 m おき（58 × 17 = 986 点） |
 
 **CSV の列**（1行 = 1回の記録の1点）
