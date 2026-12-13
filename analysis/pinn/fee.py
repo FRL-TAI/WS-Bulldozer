@@ -44,8 +44,10 @@ ALPHA_CONV = {
 ALPHA_CONV_USED = "a"
 
 
-def fee(d, alpha_deg, V, c, phi_deg, w, delta_deg=DELTA_DEG, rho=RHO, s=SWELL, vsign=1.0, terms=False):
+def fee(d, alpha_deg, V, c, phi_deg, w, delta_deg=DELTA_DEG, rho=RHO, s=SWELL, vsign=1.0, terms=False, Q=None):
     """FEE の (−F_x, −F_z) [kN]。引数は互いに放送できるテンソル（c [Pa]、φ [deg]、d [m]、V [m³]、w [m]、α [deg]）。
+
+    Q：上載荷重 [N] を外から渡すとき（T69 の Q_w など。V と放送できる形）。None（既定）なら今までどおり (ρ/s)·g·V。
 
     terms=True のときは、成分ごとの内訳（F の γ・c・Q の項 [kN] と β* [deg]）を dict で一緒に返す。
     """
@@ -56,7 +58,7 @@ def fee(d, alpha_deg, V, c, phi_deg, w, delta_deg=DELTA_DEG, rho=RHO, s=SWELL, v
     ad = a + delta_deg * rad
     ph = phi_deg * rad
     gamma = rho * G
-    Q = rho / s * G * V
+    Q = rho / s * G * V if Q is None else torch.broadcast_to(torch.as_tensor(Q, dtype=torch.float64), V.shape)
 
     def parts(b, x):
         """x = (a, ad, ph, d, w, c, Q)。b と放送できる形で渡す"""
