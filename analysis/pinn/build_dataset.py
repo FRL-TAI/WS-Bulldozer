@@ -12,6 +12,12 @@ T66：PINN の学習データのデータセットを組む（data/pinn/t66/data
     走り出しの除外で行がない区切り（ふつうは区切り 0・1 の一部）は NaN にし、seq_count に行数を書く。
   - 地形3成分：vis_net_pos・vis_net_neg・pile_volume_vis_wide の、最後の区切り（7.5〜8.125 m）の平均。
 1 つの点に使える記録が 2 本以上あるときは、いちばん早い記録を使う。check_t66 の判定が NG の記録は使わない（点を除く）。
+
+T67（--fee）：FEE に渡す幾何量の列を足した data/pinn/t67/dataset_fee.npz を作る（data/pinn/t66/ の中身は変えない）。
+  python3 analysis/pinn/build_dataset.py --fee [--src data/pinn/t66/prod] [--base data/pinn/t66] [--out data/pinn/t67]
+  - dataset.npz の配列をそのまま写し、fee_seq (N, 13, 3)・fee_cols・fee_nan_rows を足す。列は FEE_COLS（区切りの平均。行の選び方と区切りは上と同じ）。
+  - dataset.npz と同じ記録・同じ行から作ったことを、seq を作り直して突き合わせて確かめる。
+  決定：notes の decisions/2026-12-13_PINNの損失の形と第一版の比較.md
 """
 import argparse
 import csv
@@ -52,9 +58,15 @@ TERR = {
     "pile_volume_vis_wide": ("m³", 0.005, "T55：5 L"),
 }
 TERR_COLS = list(TERR)
+# T67：FEE に渡す幾何量（入力には使わない。FEE の項と比べるため）
+FEE_COLS = {
+    "pile_volume_vis": "m³",     # 排土板の上端〜刃先の前 2 m・±1.48 m、粒子を含む高さ場から求めた山の体積
+    "blade_alpha_deg": "deg",    # 排土板の角度（後ろ向きの水平からの角度。FEE の α = 180° − これ）
+    "blade_width": "m",          # 排土板の幅
+}
 
 
-def one(path):
+def one(path, fee=False):
     df = pd.read_csv(path)
     rows, ndrop, t_in = t60.select_rows(df, 0.12)
     seq = np.full((N_BIN, len(SEQ_COLS)), np.nan)
@@ -73,14 +85,56 @@ def one(path):
     last = rows[k == N_BIN - 1]
     if len(last):
         terr = np.array([last[c].mean() for c in TERR_COLS], float)
+    if fee:
+        fs = np.full((N_BIN, len(FEE_COLS)), np.nan)
+        for j, c in enumerate(FEE_COLS):
+            m = rows[c].groupby(k).mean()        # 行の NaN は除いて平均する（行の NaN の数は別に返す）
+            for b, v in m.items():
+                fs[b, j] = v
+        nan_rows = np.array([int(rows[c].isna().sum()) for c in FEE_COLS])
+        return seq, cnt, terr, ndrop, t_in, fs, nan_rows
     return seq, cnt, terr, ndrop, t_in
+
+
+def main_fee(a):
+    """T67：dataset.npz に FEE の列を足した dataset_fee.npz を作る"""
+    src, base, out = (os.path.join(WS, x) for x in (a.src, a.base, a.out))
+    os.makedirs(out, exist_ok=True)
+    ds = dict(np.load(os.path.join(base, "dataset.npz")))
+    used = {u["episode_name"]: u["file"] for u in json.load(open(os.path.join(base, "dataset_sources.json"), encoding="utf-8"))["used"]}
+    FS, NR, mism = [], [], []
+    for i, name in enumerate(ds["episode_name"]):
+        seq, cnt, terr, _, _, fs, nr = one(os.path.join(src, used[str(name)]), fee=True)
+        same = (np.array_equal(cnt, ds["seq_count"][i]) and np.allclose(seq, ds["seq"][i], equal_nan=True)
+                and np.allclose(terr, ds["terr"][i], equal_nan=True))
+        if not same:
+            mism.append(str(name))
+        FS.append(fs), NR.append(nr)
+    FS, NR = np.array(FS), np.array(NR)
+    np.savez_compressed(os.path.join(out, "dataset_fee.npz"), **ds,
+                        fee_seq=FS, fee_cols=np.array(list(FEE_COLS)), fee_units=np.array(list(FEE_COLS.values())),
+                        fee_nan_rows=NR)
+    b = slice(1, N_BIN)                         # 推定器と FEE に使う区切り 1〜12
+    nan_bins = np.isnan(FS[:, b, :])
+    print(f"dataset_fee.npz：N = {len(FS)}、seq・seq_count・terr が dataset.npz と食い違う記録 {len(mism)} 本 {mism[:5]}")
+    for j, c in enumerate(FEE_COLS):
+        v = FS[:, b, j]
+        print(f"  {c}：区切り 1〜12 の NaN の区切り {int(nan_bins[:, :, j].sum())}（記録 {int(nan_bins[:, :, j].any(1).sum())} 本）、"
+              f"行の NaN（使う行）の合計 {int(NR[:, j].sum())}、値 {np.nanmin(v):.4g}〜{np.nanmax(v):.4g}、中央値 {np.nanmedian(v):.4g}")
+    return 1 if (nan_bins.any() or mism) else 0
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default="data/pinn/t66/prod")
-    ap.add_argument("--out", default="data/pinn/t66")
+    ap.add_argument("--out", default=None, help="既定：data/pinn/t66（--fee のときは data/pinn/t67）")
+    ap.add_argument("--fee", action="store_true", help="T67：FEE の列を足した dataset_fee.npz を作る")
+    ap.add_argument("--base", default="data/pinn/t66", help="--fee のとき：元の dataset.npz のあるところ")
     a = ap.parse_args()
+    if a.fee:
+        a.out = a.out or "data/pinn/t67"
+        sys.exit(main_fee(a))
+    a.out = a.out or "data/pinn/t66"
     src, out = os.path.join(WS, a.src), os.path.join(WS, a.out)
     points = list(csv.DictReader(open(os.path.join(out, "points.csv"))))
     checks = json.load(open(os.path.join(src, "check_t66.json"), encoding="utf-8"))
