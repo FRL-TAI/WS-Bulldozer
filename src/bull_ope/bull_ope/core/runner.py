@@ -213,10 +213,26 @@ class EpisodeRunner:
             if d0 is None:
                 d0 = -C.RAISE_HEIGHT
             self.recorder.target_depth, self.recorder.depth_clipped = d0, clipped
+            # 刃先が最初から目標の LOWER_TOLERANCE 以内にあっても、lowering を飛ばさない（T65）。
+            # Unity の HeightGridProbe・CompactionProbe は phase "lowering" を見て記録を始めるので、
+            # (1) MIN_LOWER_TIME 以上たち、(2) Unity の episode_status の phase が "lowering" になったと確かめ、
+            # その後にシミュレーション時刻が1周期以上進んでから抜ける。LOWER_TIMEOUT はそのまま。
+            MIN_LOWER_TIME = 0.2
+            t_conf = None   # Unity の phase が "lowering" になったと確かめた時刻
             while iface.now() - t0 < C.LOWER_TIMEOUT:
-                if abs(self._lift_control(h0 - d0)) < C.LOWER_TOLERANCE:
+                err = self._lift_control(h0 - d0)
+                if t_conf is None:
+                    stat = iface.status or {}
+                    if stat.get("phase") == "lowering" and stat.get("request_id") == st.get("request_id"):
+                        t_conf = iface.now()
+                if (abs(err) < C.LOWER_TOLERANCE and iface.now() - t0 >= MIN_LOWER_TIME
+                        and t_conf is not None and iface.now() - t_conf >= C.CONTROL_PERIOD):
                     break
                 self._sleep()
+            else:
+                iface.get_logger().warn(
+                    f"lowering が {C.LOWER_TIMEOUT} s で終わりませんでした"
+                    f"（Unity の phase の確認: {'済' if t_conf is not None else '未'}）")
 
             # 5. 走行
             self._phase("running")
