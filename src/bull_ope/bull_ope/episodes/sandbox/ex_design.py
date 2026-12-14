@@ -24,6 +24,12 @@ Unity 側では maxDensity = 1.357·ρ（案D）になるので、ρ の点で�
 【T63：s の感度】確定した作業（12 cm）に、膨張率 s の点（基準 1.28 ± 0.06、phase1 の s_m0p06・s_p0p06 と同じ値）を足す。
 ρ の点は T62 と同じ名前のまま回し足す（記録は data/design/t63/）。
 決定：notes の decisions/2026-12-13_T62の未解決の扱い.md
+
+【T77：新しい範囲の基準点】確定した作業（12 cm）に、(c, φ) の想定範囲（c 0〜10 kPa・φ 25〜45°）の中の 4 つの
+基準点 (2, 30)・(8, 30)・(8, 40)・(5, 35) を足す。各基準点で base・φ ±10°・c ±1.5 kPa（刻みは T61 と同じ絶対値）。
+ρ・s は dirt_1 のまま。記録は L = 8.125 m より少し先（8.5 m、T66 の ex_pinn と同じ）まで取る。
+エピソード名は ex_design_d12_<基準点>_<点>（例：ex_design_d12_c8f40_phi_p10）。
+決定：notes の decisions/2026-12-15_新しい範囲で同定可能性の検証・学習データ・推論のノードを作り直す.md
 """
 from ..episode import Command, Episode
 from .ex_ident_flat_cut import BASE_SOIL, POINTS, CompactionMixin
@@ -102,4 +108,18 @@ for _dkey in SENS_DEPTHS:
         globals()[_cls.__name__] = _cls
     for _key, _val in SENS_COMPACTION_POINTS.items():
         _cls = _make(_dkey, DESIGN_DEPTHS[_dkey], _key, {}, compaction=_val)
+        globals()[_cls.__name__] = _cls
+
+# T77：新しい範囲の基準点（キー → (c [Pa], φ [°])）。差分の点は基準点からの絶対値の刻み
+T77_REFS = {"c2f30": (2000.0, 30.0), "c8f30": (8000.0, 30.0), "c8f40": (8000.0, 40.0), "c5f35": (5000.0, 35.0)}
+T77_STEPS = {"base": (0.0, 0.0), "phi_m10": (0.0, -10.0), "phi_p10": (0.0, 10.0), "c_m1p5": (-1500.0, 0.0), "c_p1p5": (1500.0, 0.0)}
+T77_MAX_DISTANCE = 8.5
+
+for _ref, (_c, _phi) in T77_REFS.items():
+    for _key, (_dc, _dphi) in T77_STEPS.items():
+        _cls = _make("d12", DESIGN_DEPTHS["d12"], f"{_ref}_{_key}",
+                     {"cohesion": _c + _dc, "friction_angle_deg": _phi + _dphi})
+        _cls.MAX_DISTANCE = T77_MAX_DISTANCE
+        _cls.TIMEOUT = 60.0
+        _cls.description = _cls.description.replace("【T62】", "【T77】").replace(f"{L_MAX:g} m 削る", f"{T77_MAX_DISTANCE:g} m 削る")
         globals()[_cls.__name__] = _cls
