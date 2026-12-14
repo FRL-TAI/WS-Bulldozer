@@ -37,6 +37,7 @@ L = 8.125
 OLD_W = np.array([25.0, 30.0])               # φ [°]・c [kPa]（check_t61 の正規化）
 NEW_W = np.array([20.0, 10.0])
 TARGET_PHI_DEG = 5.0
+EXCLUDE_DEV = None   # --exclude-dev：L までの深さのずれの 95% 点がこの値 [m] を超える記録を除く（確かめ用）
 REFS = {   # キー → (c [kPa], φ [°], 記録の置き場所, エピソード名の接頭辞)
     "dirt_1": (2.1, 39.98, ["data/design/t60/run_*", "data/design/t61/run_*"], "ex_design_d12_"),
     "c2f30": (2.0, 30.0, ["data/design/t77/run_*"], "ex_design_d12_c2f30_"),
@@ -70,6 +71,9 @@ def load_ref(key):
                          dev95=float(np.percentile(np.abs(rr["depth"] - rr["target_depth"]), 95)),
                          stall=float((fw["v_forward"] < 0.2 * fw["cmd_vx"]).mean()) if len(fw) else math.nan,
                          dist=float(df[df["phase"] == "running"]["distance"].max())))
+        if EXCLUDE_DEV is not None and info[-1]["dev95"] > EXCLUDE_DEV:
+            info[-1]["excluded"] = True
+            continue
         k = np.floor(rows["distance"] / BIN).astype(int)
         e = {c: f(rows).groupby(k).mean() for c, f in chans.items()}
         for c in t61.TOBS:
@@ -105,7 +109,10 @@ def main():
     ap.add_argument("--boot-ref", type=int, default=500)
     ap.add_argument("--report")
     ap.add_argument("--fig")
+    ap.add_argument("--exclude-dev", type=float, help="確かめ用：L までの深さのずれの 95% 点がこの値 [m] を超える記録を除く")
     a = ap.parse_args()
+    global EXCLUDE_DEV
+    EXCLUDE_DEV = a.exclude_dev
 
     out = []
     p = out.append
@@ -150,10 +157,11 @@ def main():
         dv = np.array([i["dev95"] for i in ok]) if ok else np.array([math.nan])
         st = np.array([i["stall"] for i in ok]) if ok else np.array([math.nan])
         dr = sum(i["dropped"] for i in ok)
+        nex = sum(1 for i in ok if i.get("excluded"))
         nn = "・".join(str(sum(1 for i in ok if i["pt"] == k)) for k in t61.POINTS)
         bins = res[key]["bins"] if key in res else ("—", "—")
         p(f"| {key} | ({c:g}, {phi:g}) | {len(ok)} | {len(ng)}{'（' + '、'.join(sorted({i['status'] for i in ng})) + '）' if ng else ''} | {nn} | {dr} | "
-          f"{np.median(dv) * 100:.2f}・{dv.max() * 100:.2f}（{int((dv > 0.04).sum())}） | {np.nanmax(st):.1%} | {bins[0]}〜{bins[1]} |")
+          f"{np.median(dv) * 100:.2f}・{dv.max() * 100:.2f}（{int((dv > 0.04).sum())}） | {np.nanmax(st):.1%} | {bins[0]}〜{bins[1]}{f'（除いた記録 {nex}）' if nex else ''} |")
     p("")
 
     # ---- 2. 主の組
