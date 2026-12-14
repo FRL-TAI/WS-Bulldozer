@@ -16,6 +16,11 @@
 点の一覧は analysis/pinn/make_points.py が data/pinn/t66/points.csv に書く。
 
 決定：notes の decisions/2026-12-13_PINNの学習データの設計.md
+
+【T78：新しい範囲】範囲を c 0〜10 kPa・φ 25〜45° に改めた点の組 t78 を足す（作り方は T66 と同じ、Sobol の seed 78・分け方の seed 7801）。
+エピソード名は ex_pinn_t78_p000 〜 ex_pinn_t78_p299。T66 の組（t66）の値と名前は変えない。
+点と分け方は points(set)・split(set)。t66_points()・split_t66() は t66 の組を返す（前と同じ）。
+決定：notes の decisions/2026-12-15_cとφの想定範囲をc0〜10kPa・φ25〜45°に改める.md
 """
 import numpy as np
 
@@ -33,30 +38,44 @@ SOBOL_M = 9                     # 2^9 = 512 点を作って先頭から使う
 SOBOL_SEED = 66
 SPLIT_SEED = 6601
 SPLIT_SIZES = {"train": 240, "val": 30, "test": 30}
+# 点の組 → c の範囲 [Pa]、φ の範囲 [deg]、Sobol の seed、分け方の seed
+SETS = {
+    "t66": dict(c=C_RANGE, phi=PHI_RANGE, sobol_seed=SOBOL_SEED, split_seed=SPLIT_SEED),
+    "t78": dict(c=(0.0, 10000.0), phi=(25.0, 45.0), sobol_seed=78, split_seed=7801),
+}
 CORNERS = {
     "corner_hard": (30000.0, 50.0),
     "corner_soft": (0.0, 25.0),
 }
 
 
-def t66_points():
+def points(set_name="t66"):
     """[(名前, c [Pa], φ [deg])]（本番の 300 点、Sobol の順）"""
     from scipy.stats import qmc
-    u = qmc.Sobol(d=2, scramble=True, seed=SOBOL_SEED).random_base2(m=SOBOL_M)[:N_POINTS]
-    c = C_RANGE[0] + (C_RANGE[1] - C_RANGE[0]) * u[:, 0]
-    phi = PHI_RANGE[0] + (PHI_RANGE[1] - PHI_RANGE[0]) * u[:, 1]
+    S = SETS[set_name]
+    u = qmc.Sobol(d=2, scramble=True, seed=S["sobol_seed"]).random_base2(m=SOBOL_M)[:N_POINTS]
+    c = S["c"][0] + (S["c"][1] - S["c"][0]) * u[:, 0]
+    phi = S["phi"][0] + (S["phi"][1] - S["phi"][0]) * u[:, 1]
     return [(f"p{i:03d}", round(float(c[i]), 1), round(float(phi[i]), 3)) for i in range(N_POINTS)]
 
 
-def split_t66():
+def t66_points():
+    return points("t66")
+
+
+def split(set_name="t66"):
     """点の番号 → "train" / "val" / "test"（エピソード単位の乱数）"""
-    perm = np.random.default_rng(SPLIT_SEED).permutation(N_POINTS)
+    perm = np.random.default_rng(SETS[set_name]["split_seed"]).permutation(N_POINTS)
     out, k = {}, 0
     for name, n in SPLIT_SIZES.items():
         for i in perm[k:k + n]:
             out[int(i)] = name
         k += n
     return out
+
+
+def split_t66():
+    return split("t66")
 
 
 class _Pinn(Episode):
@@ -73,18 +92,18 @@ class _Pinn(Episode):
         return Command(speed=SPEED, depth=DEPTH)
 
 
-def _make(key, c, phi):
+def _make(key, c, phi, set_name="t66"):
     soil = dict(BASE_SOIL)
     soil.update(cohesion=float(c), friction_angle_deg=float(phi))
     attrs = {
         "__module__": __name__,
         "__doc__": f"PINN の学習データ {key}：c={c:g} Pa、φ={phi:g}°",
-        "name": f"ex_pinn_t66_{key}",
-        "description": f"【T66】深さ 12 cm で {MAX_DISTANCE:g} m 削る（c={c / 1e3:.2f} kPa、φ={phi:.2f}°）",
+        "name": f"ex_pinn_{set_name}_{key}",
+        "description": f"【{set_name.upper()}】深さ 12 cm で {MAX_DISTANCE:g} m 削る（c={c / 1e3:.2f} kPa、φ={phi:.2f}°）",
         "SOIL_RANGES": {k: (v, v) for k, v in soil.items()},   # 下限 = 上限 で固定
         "POINT": key,
     }
-    return type(f"Pinn_t66_{key}", (_Pinn,), attrs)
+    return type(f"Pinn_{set_name}_{key}", (_Pinn,), attrs)
 
 
 for _key, _c, _phi in t66_points():
@@ -92,4 +111,7 @@ for _key, _c, _phi in t66_points():
     globals()[_cls.__name__] = _cls
 for _key, (_c, _phi) in CORNERS.items():
     _cls = _make(_key, _c, _phi)
+    globals()[_cls.__name__] = _cls
+for _key, _c, _phi in points("t78"):
+    _cls = _make(_key, _c, _phi, "t78")
     globals()[_cls.__name__] = _cls

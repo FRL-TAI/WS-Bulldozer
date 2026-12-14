@@ -4,6 +4,7 @@ T66：PINN の学習データのデータセットを組む（data/pinn/t66/data
 置き場所: analysis/pinn/build_dataset.py
 使い方（コンテナ内、ワークスペース直下。先に check_t66.py data/pinn/t66/prod を回しておく）:
   python3 analysis/pinn/build_dataset.py [--src data/pinn/t66/prod] [--out data/pinn/t66]
+  T78：python3 analysis/pinn/build_dataset.py --set t78 --src data/pinn/t78/prod（check_t66.py data/pinn/t78/prod の後）
 
 決定：notes の decisions/2026-12-13_PINNの学習データの設計.md
 1 本ごとに：
@@ -130,11 +131,14 @@ def main():
     ap.add_argument("--out", default=None, help="既定：data/pinn/t66（--fee のときは data/pinn/t67）")
     ap.add_argument("--fee", action="store_true", help="T67：FEE の列を足した dataset_fee.npz を作る")
     ap.add_argument("--base", default="data/pinn/t66", help="--fee のとき：元の dataset.npz のあるところ")
+    ap.add_argument("--set", default="t66", help="点の組（T78 は t78。DATASET.md の範囲・seed の文面に使う）")
     a = ap.parse_args()
     if a.fee:
         a.out = a.out or "data/pinn/t67"
         sys.exit(main_fee(a))
-    a.out = a.out or "data/pinn/t66"
+    a.out = a.out or f"data/pinn/{a.set}"
+    from bull_ope.episodes.sandbox import ex_pinn as P
+    SI = P.SETS[a.set]
     src, out = os.path.join(WS, a.src), os.path.join(WS, a.out)
     points = list(csv.DictReader(open(os.path.join(out, "points.csv"))))
     checks = json.load(open(os.path.join(src, "check_t66.json"), encoding="utf-8"))
@@ -182,15 +186,15 @@ def main():
 
     nb = {s: SPLIT.count(s) for s in ("train", "val", "test")}
     allbins = [b for b in range(N_BIN) if (CNT[:, b] > 0).all()] if len(CNT) else []
-    md = f"""# T66 の PINN の学習データ（dataset.npz）
+    md = f"""# {a.set.upper()} の PINN の学習データ（dataset.npz）
 
 作成：{datetime.now():%Y-%m-%d %H:%M}（`analysis/pinn/build_dataset.py`、元の記録 `{a.src}`）
 決定：notes の decisions/2026-12-13_PINNの学習データの設計.md
 
 ## 作業と土質
-- 確定した推定の作業：地山の切削、深さ 12 cm、0.5 m/s、L = 8.125 m（エピソード `ex_pinn_t66_*`、記録は 8.5 m まで）。
-- (c, φ)：Sobol 列（scramble、seed 66）の最初の 300 点。c 0〜30 kPa、φ 25〜50°。ρ 1,474 kg/m³・s 1.28・K = 1 は固定。
-- 点の一覧と分け方：`points.csv`（分け方はエピソード単位の乱数、seed 6601、学習 240・検証 30・テスト 30）。
+- 確定した推定の作業：地山の切削、深さ 12 cm、0.5 m/s、L = 8.125 m（エピソード `ex_pinn_{a.set}_*`、記録は 8.5 m まで）。
+- (c, φ)：Sobol 列（scramble、seed {SI['sobol_seed']}）の最初の 300 点。c {SI['c'][0] / 1e3:g}〜{SI['c'][1] / 1e3:g} kPa、φ {SI['phi'][0]:g}〜{SI['phi'][1]:g}°。ρ 1,474 kg/m³・s 1.28・K = 1 は固定。
+- 点の一覧と分け方：`points.csv`（分け方はエピソード単位の乱数、seed {SI['split_seed']}、学習 240・検証 30・テスト 30）。
 
 ## 本数
 - 使った記録 {len(names)} 本（学習 {nb['train']}・検証 {nb['val']}・テスト {nb['test']}）。除いた点 {len(dropped)} 本（`dataset_sources.json` の dropped）。
@@ -227,11 +231,12 @@ def main():
 ## 行の選び方と区切り
 - 行：走行中（phase = running）で、走り出しから 1.5 s たち、かつ刃先の深さが目標の ±1 cm に初めて入った時刻からの行（`analysis/design/check_t60.py` の select_rows、docs/design.md §2 と同じ）。
 - 区切り：distance を 0.625 m で切った 13 区切り（0〜8.125 m）。走り出しの除外で、最初の区切りには行がないことがある（`seq_count` が 0、`seq` が NaN）。全記録で行がある区切り：{allbins[0] if allbins else '—'}〜{allbins[-1] if allbins else '—'}。
+- 推定器の入力は区切り 1〜12（12 区切り）とし、区切り 0 は使わない（notes の decisions/2026-12-13_T66の未解決の扱い.md の2）。`seq` は 13 区切りのまま作り直さず、区切り 0 は読み込みのときに落とす。
 - 地形3成分は、最後の区切りの平均（解析の「L で終わる区切りの平均」と同じ）。
 
 ## 雑音
 - 区切りの Σ は作り込まない。学習のときに `noise_floor.json` の下限（区切りの平均の標準偏差）で入力に雑音を足す。
-- `depth` の下限は T55 の表になく、0.01 m を仮に置いた【推】。
+- `depth` の下限は T55 の表になく、0.01 m を置いた【推】。0.01 m で確定した：実機では刃先の深さをリフトのストロークと機体の位置・姿勢（GNSS）から求めるので 1 cm 程度とみる。T55 の表にない値なので【推】は残す（notes の decisions/2026-12-13_T66の未解決の扱い.md の1）。
 
 ## 使わないもの
 - 高さのグリッド（`*_heightgrid.csv`）は記録したが入れていない。締固めは記録していない。
