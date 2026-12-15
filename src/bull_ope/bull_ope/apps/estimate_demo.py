@@ -2,7 +2,8 @@
 
 例：
   ros2 run bull_ope estimate_demo --points dirt_1 p012 p034            # 土を順に回す
-  ros2 run bull_ope estimate_demo --points t76                         # dirt_1 とテストの添字の小さい順の 4 本
+  ros2 run bull_ope estimate_demo --points t76 --model t76 --tag t76   # T76 のモデル・dirt_1 と T66 のテストの 4 本
+  ros2 run bull_ope estimate_demo --points t80                         # T79 のモデル（既定）・(2, 30)・(5, 35)・(8, 40)
   ros2 run bull_ope estimate_demo --off                                # パネルを消す（/estimation/state に off を送る）
 
 流れ（1 本ごと）：
@@ -16,6 +17,10 @@
   demo.jsonl（真値・推定値・入力・時刻）を書く。
 
 決定：notes の decisions/2026-12-15_推定の作業の後に戻りながら(i)で推論する.md
+
+【T80】--model に名前（t79〔既定、新しい範囲 c 0〜10 kPa・φ 25〜45°〕・t76〔T66 の範囲〕）か npz のパスを渡す。
+出力の範囲（c_scale・phi0・phi_scale）は npz から読む。--points には T77 の基準点の名前（c2f30・c5f35・c8f40・c8f30）、
+t78:pNNN（T78 の点）、t80（c2f30・c5f35・c8f40）も渡せる。真値がモデルの出力の範囲の外なら警告する。
 """
 import argparse
 import json
@@ -33,6 +38,7 @@ from std_msgs.msg import Float32MultiArray, String
 from .. import config as C
 from ..core.runner import EpisodeRunner
 from ..episodes.sandbox import ex_pinn
+from ..episodes.sandbox.ex_design import T77_REFS
 from ..episodes.sandbox.ex_ident_flat_cut import BASE_SOIL
 from ..estimation.features import INPUT_NAMES, ROW_COLS, build_features
 from ..estimation.model import Estimator
@@ -41,7 +47,12 @@ from ..recording.recorder import Recorder
 
 TOPIC_STATE = "/estimation/state"
 TOPIC_SOIL = "/estimation/soil"
-DEFAULT_MODEL = os.path.join(C.DATA_DIR, "pinn", "t76", "model_i.npz")
+MODELS = {
+    "t76": os.path.join(C.DATA_DIR, "pinn", "t76", "model_i.npz"),             # T66 の範囲（c 0〜30 kPa・φ 25〜50°）
+    "t79": os.path.join(C.DATA_DIR, "pinn", "t79", "model_i", "model_i.npz"),  # 新しい範囲（c 0〜10 kPa・φ 25〜45°）
+}
+DEFAULT_MODEL = "t79"
+T80_POINTS = ["c2f30", "c5f35", "c8f40"]
 RETURN_SPEED = 0.5        # 後退の速さ [m/s]
 RETURN_MIN_SPEED = 0.1    # 開始位置の手前で落とす速さの下限 [m/s]
 RETURN_TOL = 0.2          # 開始位置に着いたとみなす、作業の向きに沿った残りの距離 [m]
@@ -60,29 +71,42 @@ class DemoEpisode(ex_pinn._Pinn):
 
 
 def demo_points(keys):
-    """--points の指定 → [(名前, c [Pa], φ [deg])]。"t76" は dirt_1 とテストの添字の小さい順の 4 本"""
+    """--points の指定 → [(名前, c [Pa], φ [deg])]。"t76" は dirt_1 と T66 のテストの添字の小さい順の 4 本、
+    "t80" は T77 の基準点 c2f30・c5f35・c8f40。pNNN は T66 の点、t78:pNNN は T78 の点"""
     pts = {k: (c, phi) for k, c, phi in ex_pinn.t66_points()}
+    pts78 = {f"t78:{k}": (c, phi) for k, c, phi in ex_pinn.points("t78")}
     if keys == ["t76"]:
         split = ex_pinn.split_t66()
         test = sorted(i for i, s in split.items() if s == "test")[:N_TEST_PICK]
         keys = ["dirt_1"] + [f"p{i:03d}" for i in test]
+    elif keys == ["t80"]:
+        keys = list(T80_POINTS)
     out = []
     for k in keys:
         if k == "dirt_1":
             out.append((k, BASE_SOIL["cohesion"], BASE_SOIL["friction_angle_deg"]))
+        elif k in T77_REFS:
+            out.append((k, *T77_REFS[k]))
         elif k in pts:
             out.append((k, *pts[k]))
+        elif k in pts78:
+            out.append((k.replace(":", "_"), *pts78[k]))
         else:
-            raise SystemExit(f"不明な点: {k}（dirt_1・p000〜p299・t76）")
+            raise SystemExit(f"不明な点: {k}（dirt_1・{'・'.join(T77_REFS)}・p000〜p299・t78:p000〜t78:p299・t76・t80）")
     return out
 
 
-def make_episode(key, c, phi, seed):
+def resolve_model(m):
+    """--model の名前（t76・t79）またはパス → npz のパス"""
+    return MODELS.get(m, m)
+
+
+def make_episode(key, c, phi, seed, tag="t80"):
     soil = dict(BASE_SOIL)
     soil.update(cohesion=float(c), friction_angle_deg=float(phi))
-    cls = type(f"Demo_t76_{key}", (DemoEpisode,), {
-        "name": f"ex_demo_t76_{key}",
-        "description": f"【T76】推定の作業の後に戻りながら推論する（c={c / 1e3:.2f} kPa、φ={phi:.2f}°）",
+    cls = type(f"Demo_{tag}_{key}", (DemoEpisode,), {
+        "name": f"ex_demo_{tag}_{key}",
+        "description": f"【{tag.upper()}】推定の作業の後に戻りながら推論する（c={c / 1e3:.2f} kPa、φ={phi:.2f}°）",
         "SOIL_RANGES": {k: (v, v) for k, v in soil.items()},
         "POINT": key,
     })
@@ -141,10 +165,12 @@ class DemoRunner(EpisodeRunner):
 # ---------------- 本体 ----------------
 def main():
     ap = argparse.ArgumentParser(description="推定の作業の後、戻りながら (i) で (c, φ) を推論する（T76）")
-    ap.add_argument("--points", nargs="+", default=["dirt_1"], help="dirt_1・p000〜p299、または t76（dirt_1 とテストの 4 本）")
-    ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--points", nargs="+", default=["t80"],
+                    help="dirt_1・c2f30 など T77 の基準点・p000〜p299（T66）・t78:p000〜（T78）、または t76・t80（既定）")
+    ap.add_argument("--model", default=DEFAULT_MODEL, help="t79（既定）・t76、または npz のパス")
+    ap.add_argument("--tag", default="t80", help="エピソード名 ex_demo_<tag>_<土> の作業名")
     ap.add_argument("--seed", type=int, default=760)
-    ap.add_argument("--out", default=os.path.join(C.DATA_DIR, "pinn", "t76", "demo"))
+    ap.add_argument("--out", default="", help="既定は data/pinn/<tag>/demo")
     ap.add_argument("--run-name", default="")
     ap.add_argument("--off", action="store_true", help="/estimation/state に off を送ってパネルを消し、終わる")
     a = ap.parse_args()
@@ -176,8 +202,15 @@ def main():
             rclpy.shutdown()
         return
 
-    est = Estimator(a.model)
+    a.model_path = resolve_model(a.model)
+    a.out = a.out or os.path.join(C.DATA_DIR, "pinn", a.tag, "demo")
+    est = Estimator(a.model_path)
     points = demo_points(a.points)
+    c_rng, phi_rng = (0.0, est.c_scale), (est.phi0, est.phi0 + est.phi_scale)
+    log.info(f"モデル: {a.model_path}（出力の範囲 c {c_rng[0]:g}〜{c_rng[1]:g} Pa・φ {phi_rng[0]:g}〜{phi_rng[1]:g}°）")
+    for key, c, phi in points:
+        if not (c_rng[0] <= c <= c_rng[1] and phi_rng[0] <= phi <= phi_rng[1]):
+            log.warn(f"{key} の真値（c {c:g} Pa・φ {phi:g}°）がモデルの出力の範囲の外です")
     rng = np.random.default_rng(a.seed)
     run_name = datetime.now().strftime("run_%Y%m%d_%H%M%S") + (f"_{a.run_name}" if a.run_name else "")
     run_dir = os.path.join(a.out, run_name)
@@ -208,7 +241,7 @@ def main():
             log.warn(f"{TOPIC_STATE} の購読者（Unity の AutonomousControlOverlay）が見つかりません。表示されない見込み")
         for i, (key, c, phi) in enumerate(points):
             times.clear()
-            ep = make_episode(key, c, phi, int(rng.integers(0, 2**31 - 1)))
+            ep = make_episode(key, c, phi, int(rng.integers(0, 2**31 - 1)), a.tag)
             fname = f"ep{i:04d}_{ep.name}.csv"
             log.info(f"[{i + 1}/{len(points)}] {ep.name}：c = {c:g} Pa、φ = {phi:g}°")
             rec = {"index": i, "point": key, "file": fname, "c_true_Pa": c, "phi_true_deg": phi, **ep.metadata()}
