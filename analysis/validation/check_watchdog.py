@@ -21,8 +21,9 @@
   - Unity は setup のたびに `[MaterialReadout] ==== setup episode=<名前> request_id=<番号> ====` を出す
     （SimEpisodeManager の logMaterials、既定で有効）。
   - bull_ope の SimInterface は、起動時の時刻（UNIX 時刻 mod 100000）を request_id の初めの値にし、
-    setup のたびに 1 足す。実行フォルダの名前 run_YYYYmmdd_HHMMSS は、その少し前の時刻（日本時間）。
-  - そこで、フォルダの時刻 T（mod 100000）の後 START_WINDOW 秒以内で最も小さい request_id を、その実行の
+    setup のたびに 1 足す。実行フォルダの名前 run_YYYYmmdd_HHMMSS は、その少し前か同じ秒の時刻（日本時間。
+    estimate_demo では SimInterface の起動と同じ秒になり、1 本目の request_id がフォルダの時刻と等しいことがある）。
+  - そこで、フォルダの時刻 T（mod 100000）から START_WINDOW 秒以内（T を含む）で最も小さい request_id を、その実行の
     1 本目とし、そこから 1 ずつ続く request_id を、episodes.jsonl の順に割り当てる。
     途中で止めた・落ちたエピソードは episodes.jsonl に書かれないので、ep*.csv から足す（status は「未完了」）。
     読み込み直しで失敗したエピソード（setup まで行かない）は request_id を使わないので飛ばす。
@@ -127,7 +128,7 @@ def check_run(run_dir, segs_by_rid):
     t0 = datetime.strptime(m.group(1), "%Y%m%d_%H%M%S").replace(tzinfo=JST).timestamp()
     base = int(t0) % ID_MOD
     first = None
-    for k in range(1, START_WINDOW + 1):
+    for k in range(0, START_WINDOW + 1):
         rid = (base + k) % ID_MOD
         if rid in segs_by_rid:
             first = rid
