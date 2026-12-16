@@ -31,13 +31,13 @@ import time
 from datetime import datetime
 
 import numpy as np
-import rclpy
 from rclpy.executors import MultiThreadedExecutor
 from std_msgs.msg import Float32MultiArray, String
 
 from .. import config as C
 from ..core.runner import EpisodeRunner
 from ..episodes.sandbox import ex_pinn
+from ..ros.shutdown import close, init_without_signal_handlers
 from ..episodes.sandbox.ex_design import T77_REFS
 from ..episodes.sandbox.ex_ident_flat_cut import BASE_SOIL
 from ..estimation.features import INPUT_NAMES, ROW_COLS, build_features
@@ -175,7 +175,8 @@ def main():
     ap.add_argument("--off", action="store_true", help="/estimation/state に off を送ってパネルを消し、終わる")
     a = ap.parse_args()
 
-    rclpy.init()
+    # T83a4：Ctrl-C・SIGTERM でも停止の指令を送ってから終わる（ros/shutdown.py）
+    init_without_signal_handlers()
     from ..ros.sim_interface import SimInterface
     iface = SimInterface()
     pub_state = iface.create_publisher(String, TOPIC_STATE, 10)
@@ -199,7 +200,7 @@ def main():
                 send_state("off")
                 time.sleep(0.2)
         finally:
-            rclpy.shutdown()
+            close(iface, ex, stop=False)   # パネルを消すだけで機体は動かさないので、停止の指令は送らない
         return
 
     a.model_path = resolve_model(a.model)
@@ -258,9 +259,7 @@ def main():
             with open(os.path.join(run_dir, "demo.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps(to_jsonable(rec), ensure_ascii=False) + "\n")
     finally:
-        iface.stop_all()
-        iface.set_phase("finished")
-        rclpy.shutdown()
+        close(iface, ex, phase="finished")
     print(f"保存先: {run_dir}")
 
 

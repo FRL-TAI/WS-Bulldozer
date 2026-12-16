@@ -18,12 +18,12 @@ import threading
 from datetime import datetime
 
 import numpy as np
-import rclpy
 from rclpy.executors import MultiThreadedExecutor
 
 from .. import config as C
 from ..core.runner import EpisodeRunner, SkipEpisode
 from ..episodes import SoilParams, available_episodes
+from ..ros.shutdown import close, init_without_signal_handlers
 
 # 点検結果で特に注目する列
 KEY_COLUMNS = [
@@ -120,7 +120,8 @@ def main():
     if not a.calibrate and a.episode not in registry:
         raise SystemExit(f"エピソード名を指定してください: {list(registry)}")
 
-    rclpy.init()
+    # T83a4：Ctrl-C・SIGTERM でも停止の指令を送ってから終わる（ros/shutdown.py）
+    init_without_signal_handlers()
     from ..ros.sim_interface import SimInterface
     iface = SimInterface()
     ex = MultiThreadedExecutor()
@@ -168,9 +169,7 @@ def main():
     except SkipEpisode as e:
         print(f"実行できません: {e}")
     finally:
-        iface.stop_all()
-        iface.set_phase("idle")
-        rclpy.shutdown()
+        close(iface, ex, phase="idle")
 
 
 if __name__ == "__main__":
