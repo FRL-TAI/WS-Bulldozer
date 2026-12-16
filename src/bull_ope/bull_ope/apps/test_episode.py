@@ -8,7 +8,7 @@
   ros2 run bull_ope test_episode dataset_flat_cut --c 15000 --phi 30 --rho 1600
   ros2 run bull_ope test_episode dataset_flat_cut --no-record
 
-記録した場合は <DATA_DIR>/test/ に CSV を保存し、終了後に列ごとの統計（欠損・定数列など）を表示する。
+記録した場合は <OUT_DIR>/test/（既定は <DATA_DIR>/agx242/test/）に CSV を保存し、終了後に列ごとの統計（欠損・定数列など）を表示する。
 """
 import argparse
 import csv
@@ -108,7 +108,7 @@ def main():
     ap.add_argument("--ke", type=float, help="硬化の係数 KE（指定しなければ Unity 側の値）")
     ap.add_argument("--ne", type=float, help="硬化の指数 NE（指定しなければ Unity 側の値）")
     ap.add_argument("--no-record", action="store_true")
-    ap.add_argument("--out", default=os.path.join(C.DATA_DIR, "test"))
+    ap.add_argument("--out", default=os.path.join(C.OUT_DIR, "test"))
     a = ap.parse_args()
 
     registry = available_episodes()

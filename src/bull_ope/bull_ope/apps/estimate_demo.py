@@ -170,7 +170,7 @@ def main():
     ap.add_argument("--model", default=DEFAULT_MODEL, help="t79（既定）・t76、または npz のパス")
     ap.add_argument("--tag", default="t80", help="エピソード名 ex_demo_<tag>_<土> の作業名")
     ap.add_argument("--seed", type=int, default=760)
-    ap.add_argument("--out", default="", help="既定は data/pinn/<tag>/demo")
+    ap.add_argument("--out", default="", help="既定は data/agx242/pinn/<tag>/demo")
     ap.add_argument("--run-name", default="")
     ap.add_argument("--off", action="store_true", help="/estimation/state に off を送ってパネルを消し、終わる")
     a = ap.parse_args()
@@ -203,7 +203,7 @@ def main():
         return
 
     a.model_path = resolve_model(a.model)
-    a.out = a.out or os.path.join(C.DATA_DIR, "pinn", a.tag, "demo")
+    a.out = a.out or os.path.join(C.OUT_DIR, "pinn", a.tag, "demo")
     est = Estimator(a.model_path)
     points = demo_points(a.points)
     c_rng, phi_rng = (0.0, est.c_scale), (est.phi0, est.phi0 + est.phi_scale)

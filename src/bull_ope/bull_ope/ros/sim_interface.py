@@ -114,6 +114,12 @@ class SimInterface(Node):
         except json.JSONDecodeError:
             self.get_logger().warn(f"episode_status を解釈できません: {msg.data[:200]}")
 
+    def agx_versions(self):
+        """Unity の episode_status に載っている AGX Dynamics・AGXUnity の版（T82）。
+        古い SimEpisodeManager（版を送らない）なら None を返す"""
+        st = self.status or {}
+        return {"agx_version": st.get("agx_version"), "agxunity_version": st.get("agxunity_version")}
+
     def _on_probe(self, msg):
         """CompactionProbe（Unity）の記録を受信し、記録用の関数に JSON の文字列のまま渡す。
         解釈と保存は CompactionRecorder が行う（request_id が一致するものだけを保存する）"""

@@ -5,7 +5,8 @@ blade_state を受信するたびに、その時点の全データを CSV に1�
 他のトピックはその時点の最新値を使う（ゼロ次ホールド）
 
 stop() は、エピソードの要約（episodes.jsonl に入る）として、削っている層の締固めの程度
-（state_cut_compaction_mean）の running 中の集計を返す（CutCompactionSummary）
+（state_cut_compaction_mean）の running 中の集計（CutCompactionSummary）と、AGX の版（agx_version・
+agxunity_version。Unity の episode_status から）を返す
 """
 import csv
 import math
@@ -85,10 +86,12 @@ class Recorder:
     def stop(self):
         with self.lock:
             if not self.active:
-                return {"rows": 0}
+                return {"rows": 0, **self.iface.agx_versions()}
             self.active = False
             self.file.close()
-            return {"rows": self.rows, "path": self.path, **self.cut_compaction.result()}
+            # AGX の版（T82）も要約に入れる（episodes.jsonl に agx_version・agxunity_version の列ができる）
+            return {"rows": self.rows, "path": self.path, **self.cut_compaction.result(),
+                    **self.iface.agx_versions()}
 
     def _on_blade(self, blade):
         if not self.active:

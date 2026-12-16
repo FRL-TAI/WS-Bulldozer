@@ -17,6 +17,10 @@ TOPIC_HEIGHT_GRID = "/sim/height_grid"             # HeightGridProbe.cs が送�
 # 環境変数 SOIL_DATA_DIR で上書きできる。既定はワークスペース直下の data/（git 管理外）
 DATA_DIR = os.environ.get(
     "SOIL_DATA_DIR", "/workspaces/ws-bulldozer/data")
+# AGX 2.42 の出力の既定の置き場所（agx-2.42 ブランチ）。2.37 の記録・モデル（DATA_DIR の直下）と混ぜない。
+# 読み込み（2.37 のモデルなど）は DATA_DIR から行う。環境変数 SOIL_OUT_DIR で上書きできる
+# （notes decisions/2026-12-16_AGXを2.42に上げて検証・データ・モデルを作り直す.md）
+OUT_DIR = os.environ.get("SOIL_OUT_DIR", os.path.join(DATA_DIR, "agx242"))
 
 # ---------------- 排土板の制御 ----------------
 LIFT_JOINT = "lift_joint"

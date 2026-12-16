@@ -5,7 +5,7 @@
   ros2 run bull_ope collect_data --episodes dataset_flat_cut dataset_flat_piecewise --num 20 --sampling lhs
   ros2 run bull_ope collect_data --episodes all --num 5 --run-name pilot
 
-出力（<DATA_DIR>/<実行名>/）：
+出力（<OUT_DIR>/<実行名>/。OUT_DIR の既定は <DATA_DIR>/agx242）：
   config.json      実行時の設定
   episodes.jsonl   エピソードごとの条件・土質・結果（1エピソード終わるごとに追記）
   episodes.csv     同じ内容の表（全エピソード終了時に作成）
@@ -79,7 +79,7 @@ def main():
     ap.add_argument("--num", type=int, default=5, help="エピソードの種類ごとの実行回数")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--sampling", choices=["uniform", "lhs"], default="lhs", help="土質パラメータの決め方")
-    ap.add_argument("--out", default=C.DATA_DIR)
+    ap.add_argument("--out", default=C.OUT_DIR)
     ap.add_argument("--run-name", default="")
     ap.add_argument("--max-consecutive-errors", type=int, default=3,
                     help="エラーがこの回数続いたら収集を止める（Unity が止まったときに時間を無駄にしないため）。0 で止めない")
