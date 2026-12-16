@@ -15,6 +15,7 @@ import argparse
 import csv
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -25,6 +26,7 @@ from datetime import datetime
 import numpy as np
 import rclpy
 from rclpy.executors import MultiThreadedExecutor
+from rclpy.signals import SignalHandlerOptions
 
 from .. import config as C
 from ..core.runner import EpisodeRunner, SkipEpisode
@@ -72,6 +74,13 @@ def write_table(path, records):
         w.writerows(records)
 
 
+
+def send_stop(iface, repeat=3, interval=0.1):
+    """停止の指令を repeat 回、実時間 interval [s] おきに送る（T83a3）。最後に送ってから interval だけ待つ。"""
+    for _ in range(repeat):
+        iface.stop_all()
+        time.sleep(interval)
+
 def main():
     ap = argparse.ArgumentParser(description="土質パラメータ推定用の学習データを収集する")
     ap.add_argument("--list", action="store_true", help="使えるエピソードの一覧を表示して終了")
@@ -99,7 +108,16 @@ def main():
         cfg = {k: getattr(C, k) for k in dir(C) if k.isupper()}
         json.dump({"args": vars(a), "config": cfg, "num_episodes": len(plan)}, f, indent=2, ensure_ascii=False)
 
-    rclpy.init()
+    # T83a3：rclpy の信号の処理を使わない。rclpy に任せると、Ctrl-C（SIGINT）で ROS の接続（context）が先に閉じられ、
+    # 下の finally の停止の指令が送れない（"publisher's context is invalid"）。SIGTERM では接続が閉じられるだけで
+    # プロセスが終わらない。どちらも KeyboardInterrupt にして finally を通し、停止の指令を送ってから終わる。
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+
+    def _interrupt(signum, frame):
+        raise KeyboardInterrupt(f"signal {signum}")
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _interrupt)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     from ..ros.sim_interface import SimInterface
     iface = SimInterface()
     ex = MultiThreadedExecutor()
@@ -152,10 +170,18 @@ def main():
                 aborted = True
                 break
     finally:
-        write_table(os.path.join(run_dir, "episodes.csv"), records)
-        iface.stop_all()
-        iface.set_phase("finished")
-        rclpy.shutdown()
+        # 止める順：停止の指令（走行の速度 0、排土板は速度 0 でその場に保つ）を何回か送り、ROS-TCP-Endpoint が Unity へ
+        # 渡す時間を待ってから、executor・ノード・rclpy を閉じる（T83a3）。途中で失敗しても、残りの手順は続ける。
+        for step in (lambda: write_table(os.path.join(run_dir, "episodes.csv"), records),
+                     lambda: send_stop(iface),
+                     lambda: iface.set_phase("finished"),
+                     lambda: ex.shutdown(timeout_sec=1.0),
+                     lambda: iface.destroy_node(),
+                     lambda: rclpy.shutdown()):
+            try:
+                step()
+            except Exception as e:
+                print(f"終わりの処理で失敗: {e}", file=sys.stderr)
     print(f"保存先: {run_dir}")
     if aborted:
         sys.exit(2)
