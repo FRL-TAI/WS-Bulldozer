@@ -22,7 +22,8 @@
 | `LIFT_KP` | 3.0 | 刃先の高さの P 制御のゲイン | 関門3：1.0 では深さが ±2〜5 cm 揺れた。3.0 で標準偏差が約 2 cm → 約 1 cm |
 | `LIFT_VMAX` | 0.1 | `lift_joint` への速度指令の上限 | — |
 | `CONTROL_PERIOD` | 0.05 s | 制御周期（シミュレーション時刻） | — |
-| `VEL_WINDOW` | 0.1 s | 位置の変化から速度を計算する時間幅。大きいほど揺れが少なく、遅れが大きい | 関門4：計算した速度は約 60 ms 遅れる |
+| `VELOCITY_SOURCE` | `"twist"` | 速度（`vx`〜`v_lateral`）の出どころ。`config.json` に残し、T83b4 より前の記録（位置の差分、`VEL_WINDOW` 0.1 s）と区別する | T83b4：global_pose の twist を Unity 側で埋めた |
+| `TWIST_ZERO_TIMEOUT` | 0.5 s | 走行の指令が 0 でないのに twist がこの時間（シミュレーション時刻）すべて 0 なら、古い Unity（twist を埋めない版）とみなし、次の走行の指令で止める | T83b4 |
 
 ## エピソードの進行
 | 名前 | 値 | 内容 | 根拠 |

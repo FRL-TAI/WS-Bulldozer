@@ -145,7 +145,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | --- | --- | --- | --- |
 | `/d37pxi_24/blade_state` | `std_msgs/Float64MultiArray` | 受信 | 排土板の力、刃先の位置、地面の高さなど（50 Hz、AGX の各ステップの後）。値の名前は `layout.dim[0].label` にカンマ区切りで入る |
 | `/d37pxi_24/joint_states` | `sensor_msgs/JointState` | 受信 | 関節（lift / tilt / angle / 左右の履帯）の位置・速度・力（約 39 Hz） |
-| `/d37pxi_24/global_pose` | `nav_msgs/Odometry` | 受信 | 車体の位置・姿勢（約 38 Hz）。速度の欄は OperaSim では 0 のままなので、速度は `bull_ope` が位置の変化から計算する |
+| `/d37pxi_24/global_pose` | `nav_msgs/Odometry` | 受信 | 車体の位置・姿勢と速度（約 38 Hz）。速度（twist）は OperaSim-AGX-TAI が AGX の剛体の速度から埋め、`base_link` の FLU で送る（T83b4。それより前は 0 のままで、`bull_ope` が位置の変化から計算していた） |
 | `/sim/episode_status` | `std_msgs/String`（JSON） | 受信 | Unity の状態（5 Hz と、指令の処理直後）。AGX から読み戻した土質など |
 | `/sim/compaction_probe` | `std_msgs/String`（JSON） | 受信 | 締固めの記録（`RECORD_COMPACTION` のエピソードだけ。[3.3](#33-締固めの記録_compactioncsv)） |
 | `/sim/height_grid` | `std_msgs/String`（JSON） | 受信 | 高さのグリッドの記録（`RECORD_HEIGHT_GRID` のエピソードだけ。[3.4](#34-高さのグリッドの記録_heightgridcsv)） |
@@ -216,7 +216,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | | `pile_*`、`dyn_*`、`bal_*` | 土の山の体積 V_pile（地形の高さ ＋ 粒子 ÷ (ρ/s)）とその内訳・感度用の範囲、地形全体の動く土、収支の確認用の窓の体積（T15。中身は output_data.md の「土の山の体積の列」） |
 | 関節（joint_states） | `lift_joint_pos/vel/effort` など | 排土板の上げ下げ・チルト・アングル、左右の履帯の位置・速度・力。履帯の力は N·m（起動輪の半径 約 0.352 m で割ると駆動力 [N]）。`lift_joint_effort` は上下の力 `F_total_z` と相関 0.98 |
 | 車体（global_pose） | `x`、`y`、`z`、`roll`、`pitch`、`yaw`、`pose_stamp` | 車体の位置 [m]・姿勢 [rad]、位置が更新された時刻 [s] |
-| 車体の速度（bull_ope が計算） | `vx`、`vy`、`vz`、`wz`、`v_forward`、`v_lateral` | 位置の変化を 0.1 秒の幅で求めた速度。`v_forward` は前方向（後退で負） |
+| 車体の速度（global_pose の twist） | `vx`、`vy`、`vz`、`wz`、`v_forward`、`v_lateral` | `v_forward`・`v_lateral` は twist の `linear.x`・`linear.y`（車体の前方向・左方向、後退で負）、`vx`・`vy`・`vz`・`wz` は twist を姿勢で world に回したもの（T83b4。それより前の記録は、位置の変化を 0.1 秒の幅で求めた速度で、約 60 ms 遅れる） |
 | 指令（bull_ope） | `cmd_vx`、`cmd_wz`、`cmd_lift` | 送った最新の指令（前進速度、旋回の角速度、排土板の速度） |
 | 派生量（bull_ope） | `ground_h0` | 開始時に刃先の 0.5 m 前で 0.5 秒間測った地面の高さの中央値 [m]。切削深さの基準 |
 | | `depth` | 切削深さ [m] = `ground_h0` − `edge_z`（正で元の地面より下） |
