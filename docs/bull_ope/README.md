@@ -147,6 +147,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | `/d37pxi_24/joint_states` | `sensor_msgs/JointState` | 受信 | 関節（lift / tilt / angle / 左右の履帯）の位置・速度・力（約 39 Hz） |
 | `/d37pxi_24/global_pose` | `nav_msgs/Odometry` | 受信 | 車体の位置・姿勢と速度（約 38 Hz）。速度（twist）は OperaSim-AGX-TAI が AGX の剛体の速度から埋め、`base_link` の FLU で送る（T83b4。それより前は 0 のままで、`bull_ope` が位置の変化から計算していた） |
 | `/d37pxi_24/upper_body_rot` | `sensor_msgs/Imu` | 受信 | 車体の IMU。加速度（`linear_acceleration`）だけを記録に使う |
+| `/d37pxi_24/main_fluid_pressure` | `com3_msgs/FluidPressureArray` | 受信 | シリンダのメイン圧（6 個） |
 | `/sim/episode_status` | `std_msgs/String`（JSON） | 受信 | Unity の状態（5 Hz と、指令の処理直後）。AGX から読み戻した土質など |
 | `/sim/compaction_probe` | `std_msgs/String`（JSON） | 受信 | 締固めの記録（`RECORD_COMPACTION` のエピソードだけ。[3.3](#33-締固めの記録_compactioncsv)） |
 | `/sim/height_grid` | `std_msgs/String`（JSON） | 受信 | 高さのグリッドの記録（`RECORD_HEIGHT_GRID` のエピソードだけ。[3.4](#34-高さのグリッドの記録_heightgridcsv)） |
@@ -219,6 +220,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | 車体（global_pose） | `x`、`y`、`z`、`roll`、`pitch`、`yaw`、`pose_stamp` | 車体の位置 [m]・姿勢 [rad]、位置が更新された時刻 [s] |
 | 車体の速度（global_pose の twist） | `vx`、`vy`、`vz`、`wz`、`v_forward`、`v_lateral` | `v_forward`・`v_lateral` は twist の `linear.x`・`linear.y`（車体の前方向・左方向、後退で負）、`vx`・`vy`・`vz`・`wz` は twist を姿勢で world に回したもの（T83b4。それより前の記録は、位置の変化を 0.1 秒の幅で求めた速度で、約 60 ms 遅れる） |
 | 車体の加速度（upper_body_rot） | `imu_ax`、`imu_ay`、`imu_az` | 車体の IMU の加速度 [m/s²]。IMU の座標（`body_link` の FLU）で、重力を含む（止まっているとき `imu_az` が約 +9.81）。届いていない行は NaN |
+| シリンダのメイン圧（main_fluid_pressure） | `lift_up_main_pressure`、`lift_down_main_pressure`、`tilt_forward_main_pressure`、`tilt_back_main_pressure`、`angle_right_main_pressure`、`angle_left_main_pressure` | [Pa]。各シリンダの `*_joint_effort` の大きさ ÷ 受圧面積（寸法は本家の既定 0.1 m・0.05 m で実機ではない）。effort > 0 なら前の列、< 0 なら後の列に入り、もう一方は 0。届いていない行は NaN |
 | 指令（bull_ope） | `cmd_vx`、`cmd_wz`、`cmd_lift` | 送った最新の指令（前進速度、旋回の角速度、排土板の速度） |
 | 派生量（bull_ope） | `ground_h0` | 開始時に刃先の 0.5 m 前で 0.5 秒間測った地面の高さの中央値 [m]。切削深さの基準 |
 | | `depth` | 切削深さ [m] = `ground_h0` − `edge_z`（正で元の地面より下） |

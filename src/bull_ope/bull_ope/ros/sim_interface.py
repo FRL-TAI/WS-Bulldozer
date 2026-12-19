@@ -6,7 +6,7 @@ import json
 import math
 import time
 
-from com3_msgs.msg import JointCmd
+from com3_msgs.msg import FluidPressureArray, JointCmd
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
@@ -43,6 +43,7 @@ class SimInterface(Node):
         self.joints = None  # joint_states   の最新値 {"lift_joint_pos": …}
         self.pose   = None  # global_pose    の最新値 {"x": …}
         self.imu    = None  # upper_body_rot の最新値 {"imu_ax": …}（加速度だけ）
+        self.main_pressure = None  # main_fluid_pressure の最新値 {"lift_up_main_pressure": …}
         self.status = None  # episode_status の最新値（dict）
 
         self.cmd_vx = 0.0
@@ -60,6 +61,7 @@ class SimInterface(Node):
         self.create_subscription(JointState, C.TOPIC_JOINT_STATES, self._on_joints, 50)
         self.create_subscription(Odometry, C.TOPIC_POSE, self._on_pose, 50)
         self.create_subscription(Imu, C.TOPIC_IMU, self._on_imu, 50)
+        self.create_subscription(FluidPressureArray, C.TOPIC_MAIN_PRESSURE, self._on_main_pressure, 50)
         self.create_subscription(String, C.TOPIC_EPISODE_STATUS, self._on_status, 10)
         self.create_subscription(String, C.TOPIC_COMPACTION_PROBE, self._on_probe, 10)
         self.create_subscription(String, C.TOPIC_HEIGHT_GRID, self._on_grid, 10)
@@ -133,6 +135,16 @@ class SimInterface(Node):
         """
         a = msg.linear_acceleration
         self.imu = dict(imu_ax=a.x, imu_ay=a.y, imu_az=a.z)
+
+    def _on_main_pressure(self, msg):
+        """main_fluid_pressure（シリンダのメイン圧 [Pa]）を受信する。
+
+        Unity は |拘束の軸の力| ÷ 受圧面積で求める（寸法は本家の既定値 0.1 m・0.05 m）。
+        各シリンダの [押す側, 引く側] のうち、力の向きと逆の側は 0。
+        """
+        vals = [a.fluid_pressure for a in msg.array]
+        self.main_pressure = {n: (vals[i] if i < len(vals) else math.nan)
+                              for i, n in enumerate(C.MAIN_PRESSURE_NAMES)}
 
     def _on_status(self, msg):
         try:
@@ -280,7 +292,7 @@ class SimInterface(Node):
             time.sleep(0.05)
 
         # 古いシーンの値を捨て、新しいシーンの値がそろうまで待つ
-        self.blade = self.joints = self.pose = self.imu = None
+        self.blade = self.joints = self.pose = self.imu = self.main_pressure = None
         self._twist_zero_since = None
         self.cmd_vx = self.cmd_wz = self.cmd_lift = 0.0
         self.wait_ready(timeout=max(1.0, deadline - time.monotonic()))

@@ -102,6 +102,7 @@ class Recorder:
             joints = self.iface.joints or {}
             pose = self.iface.pose or {}
             imu = getattr(self.iface, "imu", None) or {}
+            main_p = getattr(self.iface, "main_pressure", None) or {}
             sim_time = blade.get("sim_time", float("nan"))
             if self.t0 is None:
                 self.t0 = sim_time
@@ -138,6 +139,8 @@ class Recorder:
             row.update(pose)
             # 車体の IMU の加速度（届いていなければ NaN。列は常に書く）
             row.update({k: imu.get(k, float("nan")) for k in ("imu_ax", "imu_ay", "imu_az")})
+            # シリンダのメイン圧（届いていなければ NaN。列は常に書く）
+            row.update({k: main_p.get(k, float("nan")) for k in C.MAIN_PRESSURE_NAMES})
             row.update(cmd_vx=self.iface.cmd_vx, cmd_wz=self.iface.cmd_wz, cmd_lift=self.iface.cmd_lift)
             row.update(ground_h0=self.ground_h0, depth=depth, speed=speed, distance=distance,
                        cut_volume=self.cut_volume, slip_ratio=slip)

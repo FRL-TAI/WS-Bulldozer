@@ -7,6 +7,11 @@ TOPIC_BLADE_STATE = f"{NS}/blade_state"        # BladeStatePublisher.cs
 TOPIC_JOINT_STATES = f"{NS}/joint_states"
 TOPIC_POSE = f"{NS}/global_pose"
 TOPIC_IMU = f"{NS}/upper_body_rot"           # ImuPublisher.cs（加速度だけ記録する）
+TOPIC_MAIN_PRESSURE = f"{NS}/main_fluid_pressure"   # BulldozerMainFluidPressurePublisher.cs
+# main_fluid_pressure の配列の順の名前（記録の列名）。各シリンダの [押す側, 引く側] で、力の向きと逆の側は 0
+MAIN_PRESSURE_NAMES = ("lift_up_main_pressure", "lift_down_main_pressure",
+                       "tilt_forward_main_pressure", "tilt_back_main_pressure",
+                       "angle_right_main_pressure", "angle_left_main_pressure")
 TOPIC_CMD_VEL = f"{NS}/cmd_vel"
 TOPIC_BLADE_CMD = f"{NS}/blade_cmd"
 TOPIC_EPISODE_CMD = "/sim/episode_cmd"          # SimEpisodeManager.cs が受信
