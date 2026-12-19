@@ -6,6 +6,7 @@ NS = "/d37pxi_24"
 TOPIC_BLADE_STATE = f"{NS}/blade_state"        # BladeStatePublisher.cs
 TOPIC_JOINT_STATES = f"{NS}/joint_states"
 TOPIC_POSE = f"{NS}/global_pose"
+TOPIC_IMU = f"{NS}/upper_body_rot"           # ImuPublisher.cs（加速度だけ記録する）
 TOPIC_CMD_VEL = f"{NS}/cmd_vel"
 TOPIC_BLADE_CMD = f"{NS}/blade_cmd"
 TOPIC_EPISODE_CMD = "/sim/episode_cmd"          # SimEpisodeManager.cs が受信

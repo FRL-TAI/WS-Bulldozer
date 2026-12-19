@@ -11,7 +11,7 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.parameter import Parameter
-from sensor_msgs.msg import JointState
+from sensor_msgs.msg import Imu, JointState
 from std_msgs.msg import Float64MultiArray, String
 
 from .. import config as C
@@ -42,6 +42,7 @@ class SimInterface(Node):
         self.blade  = None  # blade_state    の最新値 {名前: 値}
         self.joints = None  # joint_states   の最新値 {"lift_joint_pos": …}
         self.pose   = None  # global_pose    の最新値 {"x": …}
+        self.imu    = None  # upper_body_rot の最新値 {"imu_ax": …}（加速度だけ）
         self.status = None  # episode_status の最新値（dict）
 
         self.cmd_vx = 0.0
@@ -58,6 +59,7 @@ class SimInterface(Node):
         self.create_subscription(Float64MultiArray, C.TOPIC_BLADE_STATE, self._on_blade, 50)
         self.create_subscription(JointState, C.TOPIC_JOINT_STATES, self._on_joints, 50)
         self.create_subscription(Odometry, C.TOPIC_POSE, self._on_pose, 50)
+        self.create_subscription(Imu, C.TOPIC_IMU, self._on_imu, 50)
         self.create_subscription(String, C.TOPIC_EPISODE_STATUS, self._on_status, 10)
         self.create_subscription(String, C.TOPIC_COMPACTION_PROBE, self._on_probe, 10)
         self.create_subscription(String, C.TOPIC_HEIGHT_GRID, self._on_grid, 10)
@@ -122,6 +124,15 @@ class SimInterface(Node):
                                 f"global_pose の twist が {C.TWIST_ZERO_TIMEOUT:g} s すべて 0 です。"
                                 "Unity の BulldozerGlobalPosePublisher が twist を埋める版（T83b4）か確認してください")
             self.get_logger().error(self.twist_error)
+
+    def _on_imu(self, msg):
+        """upper_body_rot（車体の IMU）の加速度を受信する。
+
+        IMU の座標（body_link の FLU）で、重力を含む比力 [m/s²]（止まっているとき z が約 +9.81）。
+        姿勢・角速度は global_pose と重なるので使わない。
+        """
+        a = msg.linear_acceleration
+        self.imu = dict(imu_ax=a.x, imu_ay=a.y, imu_az=a.z)
 
     def _on_status(self, msg):
         try:
@@ -269,7 +280,7 @@ class SimInterface(Node):
             time.sleep(0.05)
 
         # 古いシーンの値を捨て、新しいシーンの値がそろうまで待つ
-        self.blade = self.joints = self.pose = None
+        self.blade = self.joints = self.pose = self.imu = None
         self._twist_zero_since = None
         self.cmd_vx = self.cmd_wz = self.cmd_lift = 0.0
         self.wait_ready(timeout=max(1.0, deadline - time.monotonic()))
