@@ -28,7 +28,8 @@ LIFT_SIGN = -1         # `test_episode --calibrate` の結果に合わせて 1 �
 LIFT_KP = 3.0          # 刃先高さの P 制御ゲイン
 LIFT_VMAX = 0.1        # lift_joint に送る速度指令の上限
 CONTROL_PERIOD = 0.05  # 制御周期 [s]（シミュレーション時刻）
-VEL_WINDOW = 0.1         # 位置の変化から速度を計算するときの時間幅 [s]（大きいほど揺れが少なく、遅れが大きい）
+VELOCITY_SOURCE = "twist"  # 速度（vx〜v_lateral）の出どころ。global_pose の twist（T83b4。それより前の記録は位置の差分）
+TWIST_ZERO_TIMEOUT = 0.5  # 走行の指令が 0 でないのに twist がこの時間 [s]（シミュレーション時刻）すべて 0 なら、古い Unity とみなして止める
 
 # ---------------- エピソードの進行 ----------------
 SETUP_TIMEOUT = 30.0     # Unity から設定完了の応答を待つ時間 [s]（実時間）

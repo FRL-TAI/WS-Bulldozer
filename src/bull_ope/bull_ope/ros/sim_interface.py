@@ -5,7 +5,6 @@
 import json
 import math
 import time
-from collections import deque
 
 from com3_msgs.msg import JointCmd
 from geometry_msgs.msg import Twist
@@ -25,6 +24,18 @@ def quat_to_rpy(q):
     return roll, pitch, yaw
 
 
+def quat_rotate(q, v):
+    """四元数 q で 3 次元のベクトル v を回す（q v q*）。v は (x, y, z)"""
+    x, y, z = v
+    # t = 2 (q_v × v)、v' = v + w t + q_v × t
+    tx = 2 * (q.y * z - q.z * y)
+    ty = 2 * (q.z * x - q.x * z)
+    tz = 2 * (q.x * y - q.y * x)
+    return (x + q.w * tx + (q.y * tz - q.z * ty),
+            y + q.w * ty + (q.z * tx - q.x * tz),
+            z + q.w * tz + (q.x * ty - q.y * tx))
+
+
 class SimInterface(Node):
     def __init__(self):
         super().__init__("bull_ope", parameter_overrides=[Parameter("use_sim_time", value=True)])
@@ -40,7 +51,8 @@ class SimInterface(Node):
         self.blade_listeners = []   # blade_state を受信するたびに呼ぶ関数（記録用）
         self.probe_listeners = []   # compaction_probe を受信するたびに呼ぶ関数（記録用。引数は JSON の文字列）
         self.grid_listeners = []    # height_grid を受信するたびに呼ぶ関数（記録用。引数は JSON の文字列。T57）
-        self._pose_hist = deque(maxlen=200)   # 速度の計算用の (時刻, x, y, z, yaw) の履歴
+        self._twist_zero_since = None   # 走行の指令が 0 でないのに twist がすべて 0 になり始めた時刻（古い Unity の検出）
+        self.twist_error = None         # 古い Unity（twist が 0 のまま）と判断したときの説明
         self._request_id = int(time.time()) % 100000
 
         self.create_subscription(Float64MultiArray, C.TOPIC_BLADE_STATE, self._on_blade, 50)
@@ -78,35 +90,38 @@ class SimInterface(Node):
     def _on_pose(self, msg):
         """global_pose を受信する。
 
-        OperaSim の global_pose は速度の欄（twist）が 0 のままなので（関門1の段階Aで確認）、
-        位置と向きの変化から速度を計算する。VEL_WINDOW 秒ほど前の値との差をとって、ノイズを抑える。
+        速度は twist（Unity が AGX の剛体の速度から埋める。点は pose と同じ、座標は base_link の FLU）から取る（T83b4）。
+        v_forward・v_lateral は twist の linear.x・linear.y、vx・vy・vz と wz は twist を姿勢で world に回したもの。
+        twist が 0 のままの古い Unity は、走行の指令が 0 でないのに TWIST_ZERO_TIMEOUT 秒すべて 0 なら
+        twist_error に記録し、次の走行の指令（send_vel）で止める。
         """
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
         roll, pitch, yaw = quat_to_rpy(q)
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        lin, ang = msg.twist.twist.linear, msg.twist.twist.angular
 
-        h = self._pose_hist
-        if h and t < h[-1][0]:
-            h.clear()                       # 時刻が戻った（シーンの読み込み直し）→ 履歴を捨てる
-        if not h or t > h[-1][0]:
-            h.append((t, p.x, p.y, p.z, yaw))
+        vx, vy, vz = quat_rotate(q, (lin.x, lin.y, lin.z))
+        wz = quat_rotate(q, (ang.x, ang.y, ang.z))[2]
+        v_forward, v_lateral = lin.x, lin.y
 
-        # VEL_WINDOW 秒以上前の、いちばん新しい値を探す
-        old = next((s for s in reversed(h) if t - s[0] >= C.VEL_WINDOW), None)
-        vx = vy = vz = wz = 0.0
-        if old is not None:
-            dt = t - old[0]
-            vx, vy, vz = (p.x - old[1]) / dt, (p.y - old[2]) / dt, (p.z - old[3]) / dt
-            wz = math.atan2(math.sin(yaw - old[4]), math.cos(yaw - old[4])) / dt   # 角度の折り返しを考慮
-
-        # 車体の前方向・左方向の成分（前進で正、後退で負）
-        c, s = math.cos(yaw), math.sin(yaw)
-        v_forward = vx * c + vy * s
-        v_lateral = -vx * s + vy * c
-
+        self._check_twist_alive(t, (lin.x, lin.y, lin.z, ang.x, ang.y, ang.z))
         self.pose = dict(x=p.x, y=p.y, z=p.z, roll=roll, pitch=pitch, yaw=yaw,
                          vx=vx, vy=vy, vz=vz, wz=wz, v_forward=v_forward, v_lateral=v_lateral,
                          pose_stamp=t)
+
+    def _check_twist_alive(self, t, twist):
+        """走行の指令が 0 でないのに twist がすべて 0 のまま続いたら、古い Unity とみなす"""
+        moving_cmd = self.cmd_vx != 0.0 or self.cmd_wz != 0.0
+        if not moving_cmd or any(v != 0.0 for v in twist):
+            self._twist_zero_since = None
+            return
+        if self._twist_zero_since is None or t < self._twist_zero_since:
+            self._twist_zero_since = t
+        elif t - self._twist_zero_since >= C.TWIST_ZERO_TIMEOUT and self.twist_error is None:
+            self.twist_error = (f"走行の指令（v {self.cmd_vx:g} m/s・w {self.cmd_wz:g} rad/s）が 0 でないのに、"
+                                f"global_pose の twist が {C.TWIST_ZERO_TIMEOUT:g} s すべて 0 です。"
+                                "Unity の BulldozerGlobalPosePublisher が twist を埋める版（T83b4）か確認してください")
+            self.get_logger().error(self.twist_error)
 
     def _on_status(self, msg):
         try:
@@ -169,6 +184,8 @@ class SimInterface(Node):
 
     def send_vel(self, v, w=0.0):
         self._check_finite("cmd_vel", float(v), float(w))
+        if self.twist_error and (v != 0.0 or w != 0.0):   # 停止の指令は通す
+            raise RuntimeError(self.twist_error)
         self.cmd_vx = float(v)
         self.cmd_wz = float(w)
         msg = Twist()
@@ -253,7 +270,7 @@ class SimInterface(Node):
 
         # 古いシーンの値を捨て、新しいシーンの値がそろうまで待つ
         self.blade = self.joints = self.pose = None
-        self._pose_hist.clear()
+        self._twist_zero_since = None
         self.cmd_vx = self.cmd_wz = self.cmd_lift = 0.0
         self.wait_ready(timeout=max(1.0, deadline - time.monotonic()))
 
