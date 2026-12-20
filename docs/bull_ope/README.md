@@ -178,7 +178,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 ```
 
 - `soil` の負の値は「変更しない」（Unity 側の材料の値のまま）。
-- `terrain_ops` の座標は、設定時の刃先の中点を原点とし、x が前方、y が左方 [m]。`loose_layer_rect` は範囲内に厚さ `value` [m] の緩い土の層を積み、`compaction_rect` は範囲内の締固めの程度を `value` にする（深さ `depth` [m] まで）。どちらも Unity 側で `AGX_GRID_CONTROL` が有効なときだけ使える（このプロジェクトでは有効）。
+- `terrain_ops` の座標は、設定時の刃先の中点を原点とし、x が前方、y が左方 [m]。`loose_layer_rect` は範囲内に厚さ `value` [m] の緩い土の層を積み、`compaction_rect` は範囲内の締固めの程度を `value` にする（深さ `depth` [m] まで）。`loose_cone` は中心 (`x`, `y`)・高さ `height`・半径 `radius` の円錐の形に緩い土を積む（T83b10）。type ごとに使うフィールドだけを送り、並んだ順に加工する（「締固め → 土を積む」の順に並べる）。どれも Unity 側で `AGX_GRID_CONTROL` が有効なときだけ使える（このプロジェクトでは有効）。
 - `setup` は、届いたことが確かめられるまで1秒ごとに再送する（Unity 側は同じ `request_id` を無視する）。
 - `request_id` は起動した時刻（秒、mod 100000）から 1 ずつ増やす。実行をまたぐと重なりうるので、`run_name`（実行の名前。collect_data・estimate_demo は出力のフォルダ名 `run_*`、test_episode は `test_<記録のファイル名>`）も送る。Unity は Editor.log の setup の行に `run=<run_name>` を書き、`analysis/validation/check_watchdog.py` は (run, request_id) でエピソードと突き合わせる（T83b9 の R3）。前の「前の実行の始まりから 120 s あける」規則はなくした。
 

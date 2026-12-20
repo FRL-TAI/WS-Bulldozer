@@ -90,8 +90,8 @@
 | データ構造 | 内容 |
 | --- | --- |
 | `SoilParams` | 土質。`cohesion` [Pa]、`friction_angle_deg` [deg]、`density` [kg/m³]、`swell_factor` [−]、`youngs_modulus` [Pa]、`hardening_ke` [−]、`hardening_ne` [−]（硬化の係数・指数）。後の4つは None なら Unity 側の値のまま |
-| `TerrainOp` | 地形の加工。`type`（`compaction_rect` / `loose_layer_rect`）、範囲（`x_start`, `x_end`, `y_min`, `y_max`）、`value`、`depth`。座標は開始時の刃先の中点が原点、x が前方、y が左方 [m] |
-| `Observation` | `operation()` に渡す観測。`t`（走り出してからの時間）、`distance`（開始位置からの距離）、`speed`（前方向の速度。後退で負）、`edge_z`、`ground_h0`、`depth`、`blade`（`blade_state`・`debug/soil_truth` を同じ `sim_time` で合わせた最新値の辞書） |
+| `TerrainOp` | 地形の加工。座標は開始時の刃先の中点が原点、x が前方、y が左方 [m]。`type` ごとに使うフィールドだけを送る（作るときに足りないフィールドを例外にする）。`compaction_rect`：範囲（`x_start`, `x_end`, `y_min`, `y_max`）の地表から `depth` [m] までの締固めの程度を `value` にする。`loose_layer_rect`：範囲に厚さ `value` [m] の緩い土を積む。`loose_cone`：中心（`x`, `y`）・高さ `height`・底面の半径 `radius` [m] の円錐の形に緩い土を積む（`radius` は必須で 0 より大きい）。Unity は並んだ順に加工するので、締固めと土を積む加工は「締固め → 土を積む」の順に並べる。積んだ土のふるまい（長方形の縁の崩れ、地表のボクセルの締固めの混ざり）は OperaSim-AGX-TAI `docs/ros/custom_topics.md` の episode_cmd の節。新しく盛土を置くなら、安息角より緩い `loose_cone` を勧める |
+| `Observation` | `operation()` に渡す観測。`t`（走り出してからの時間）、`distance`（開始位置からの距離）、`speed`（前方向の速度。後退で負）、`edge_z`、`ground_h0`、`depth`、`blade`（`blade_state`・`earthmoving_truth` を同じ `sim_time` で合わせた最新値の辞書） |
 | `Command` | `operation()` が返す操作。`speed` [m/s]（負で後退）、`depth` [m]（None で排土板を上げる）、`yaw_rate` [rad/s]（正で左旋回、既定 0） |
 
 エピソードは乱数のシードから作られ、同じシードなら同じ土質・同じ操作のパラメータになる。
@@ -164,6 +164,8 @@ ROS 側で変えられる自由度（動き・土質・地形）を示すサン�
 | `ex_soil_random_all` | 5つの土質パラメータをすべて乱数で決めて 10 m 削る |
 | `ex_terrain_compaction_map` | パッチごとに締固めの程度を変えて削る（要 `AGX_GRID_CONTROL`） |
 | `ex_terrain_loose_pile` | 前方 2〜4 m に厚さ 50 cm の緩い土の山を積み、押し広げる（要 `AGX_GRID_CONTROL`） |
+| `ex_terrain_pile_settle` | `ex_ident_pile_push` と同じ長方形の盛土（3〜5 m・±1.5 m・0.3 m）を積み、排土板を上げたまま 10 s 止まる（dirt_1。積んだ土が範囲の外に出ないかを `analysis/terrain/pile_spread.py` で見る。T83b10。要 `AGX_GRID_CONTROL`） |
+| `ex_terrain_cone_compaction` | 前方 0〜10 m・±2.5 m を締固め 1.10 にし、その上に円錐の山 2 つ（中心 4 m・8 m、高さ 0.5 m、半径 1.5・0.75 m）を積み、10 s 止まってから深さ 2 cm・0.5 m/s で 10 m 押す（dirt_1。締固めと `loose_cone` の組み合わせの確かめ。T83b10。要 `AGX_GRID_CONTROL`） |
 | `ex_flat_constant` | 平らな地形を、一定の深さ（3〜12 cm）・速度（0.3〜1.0 m/s）で 10 m 削る。`dataset_flat_cut` の旧版（10 m では頭打ちまで届かないことが多い） |
 | `ex_compacted_strips` | 地山・踏み固め・緩みの帯を横切って一定の深さで削る（要 `AGX_GRID_CONTROL`）。`compaction_rect` は関門で確かめていない |
 | `ex_shuttle_3x5m` | 特定の土質で、5 m の区間を3往復する（前進で削り、排土板を上げて後退で戻る） |
