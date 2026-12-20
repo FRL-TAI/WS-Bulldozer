@@ -9,7 +9,8 @@
   - Unity は、マスの中心がその範囲に入るマスに積む（SoilSimUtils.ForEachCellInRect）。ここでも同じに数える。
   - 足もとの地面の高さ：どの加工の範囲からも 2 m 以上離れたマスの elevation_initial の中央値（平らな地形のため）。
   - 中の体積：範囲に入るマスの Σ (elevation − 足もと)·A。外の体積：範囲から 1 マス（0.3125 m）より離れたマスの
-    Σ max(elevation − 足もと, 0)·A。間の 1 マスの帯は別に数える（縁が崩れて最初に積もる所）。
+    Σ max(elevation − 足もと, 0)·A（範囲が複数あれば、どの範囲の近くでもないマス。同じ値になる）。
+    間の 1 マスの帯は別に数える（縁が崩れて最初に積もる所）。
     円錐の範囲は半径 R の円（外は R + 1 マスより外）。
   - 機体の影響を避けるため、刃先がどれかの範囲の手前 --approach [m]（既定 1.5 m）に来る前の時刻だけを見る（--t-max で上限も付けられる）。
     ただし機体が範囲の外のどこかで土を動かす分（刃先の前の土・溝の土手）は、外の体積に入らないよう、機体の通った帯
@@ -91,11 +92,15 @@ def main():
         ek = np.interp(st[k], t_rec, edx)
         return (np.abs(ly) < 2.0) & (lx < ek + 2.5)
 
+    any_near = np.zeros_like(lx, bool)   # 外は、どの範囲の近く（範囲 ＋ 1 マス）でもないマス（ほかの山を数えない）
+    for s in shapes:
+        any_near |= s["near"]
+
     rows = []
     for s in shapes:
         ins, near = s["inside"], s["near"]
         ring = near & ~ins
-        outside = ~near
+        outside = ~any_near
         for k in [None] + ks:
             e = e0 if k is None else z["elevation"][k]
             mb = machine_band(ks[0] if k is None else k)
