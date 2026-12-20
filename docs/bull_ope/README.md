@@ -146,7 +146,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | --- | --- | --- | --- |
 | `/d37pxi_24/blade_state` | `std_msgs/Float64MultiArray` | 受信 | 排土板の値：力、刃先の位置、幅、角度（24 個。50 Hz、AGX の各ステップの後）。値の名前は `layout.dim[0].label` にカンマ区切りで入る |
 | `/sim/debug/soil_truth` | `std_msgs/Float64MultiArray` | 受信 | 周りの土の値：地面の高さ、刃の前の土、山の体積、締固め（`sim_time` を含めて 72 個）と、照合用の `pile_static_mass_k`（末尾の 1 個）。`blade_state` と同じステップで同じ `sim_time` を入れて届く。`bull_ope` の `SimInterface` が 2 つを `sim_time` で突き合わせ、合わせた辞書（分ける前の `blade_state` と同じ名前・順番）にする。`pile_static_mass_k` は `config.SOIL_TRUTH_DEBUG_ONLY` に入れてあり、辞書と ep*.csv には入れない（ep*.csv は 156 列のまま）。T83b5 で分け、そのときは `/d37pxi_24/soil_state` という名前。T83b6 で `/sim/soil_truth`、T83b7 で今の名前に替えた。T83b5 より前は 1 つの `blade_state` に 95 個が入っていた。関門（T83c）を新しい値で通したら Unity は送るのをやめる（そのときに記録の作り方を決め直す） |
-| `/sim/earthmoving_truth` | `std_msgs/Float64MultiArray` | （受信しない） | 土工のマクロな状態の真値（7 個：`sim_time`・`wedge_mass`・`front_flow_mass`・`inner_fill_ratio`・`pile_static_mass`・`pile_flow_mass`・`cut_volume_step`。T83b7）。`bull_ope` は購読せず、記録にも入れない。`pile_static_mass` 以外は `debug/soil_truth` の値を名前を替えたもの。照合は `analysis/validation/check_earthmoving_truth.py`（下の使い方）。中身の定義は OperaSim-AGX-TAI の `docs/ros/custom_topics.md` §3 |
+| `/sim/earthmoving_truth` | `std_msgs/Float64MultiArray` | （受信しない） | 土工のマクロな状態の真値（7 個：`sim_time`・`wedge_mass`・`front_flow_mass`・`inner_fill_ratio`・`pile_static_mass`・`pile_flow_mass`・`cut_volume_step`。T83b7）。`bull_ope` は購読せず、記録にも入れない。`pile_static_mass` 以外は `debug/soil_truth` の値を名前を替えたもの。照合は `analysis/validation/check_earthmoving_truth.py`（下の使い方）。中身の定義は OperaSim-AGX-TAI の `docs/ros/custom_topics.md` の `/sim/earthmoving_truth` の節 |
 | `/sim/terrain_truth` | `grid_map_msgs/GridMap` | 受信 | 地形の場の真値（T83b6 で `/d37pxi_24/soil_state` として作り、同じ日に名前を替えた）：粒子を含む見える地表の高さの格子（world 固定、マス 0.3125 m、x −15〜15 m・y 1.25〜12.8125 m の 97 × 38 マス、層 `elevation`・`elevation_initial`、10 Hz）。`SimInterface` が最新の格子を `terrain` に持ち、`*_terrain.npz` に記録する（[3.5](#35-地形の高さの格子の記録_terrainnpz)、T83b6） |
 | `/d37pxi_24/joint_states` | `sensor_msgs/JointState` | 受信 | 関節（lift / tilt / angle / 左右の履帯）の位置・速度・力（約 39 Hz） |
 | `/d37pxi_24/global_pose` | `nav_msgs/Odometry` | 受信 | 車体の位置・姿勢と速度（約 38 Hz）。速度（twist）は OperaSim-AGX-TAI が AGX の剛体の速度から埋め、`base_link` の FLU で送る（T83b4。それより前は 0 のままで、`bull_ope` が位置の変化から計算していた） |
@@ -324,7 +324,7 @@ python3 analysis/validation/check_earthmoving_truth.py summary --rec <csv> --ep 
 - 読み込みと形の特徴量（`peak_height`・`front_slope`・`side_spill`）の関数は `analysis/screening/heightgrid.py`。
 
 ### 3.5 地形の高さの格子の記録（*_terrain.npz）
-すべてのエピソードで、Unity の `TerrainFieldPublisher` が送る `/sim/terrain_truth`（`grid_map_msgs/GridMap`）を、`bull_ope` の `TerrainRecorder`（`recording/terrain_recorder.py`）が時系列データの記録と同じ区間（lowering〜raising）で受け取り、`<時系列データの名前>_terrain.npz` に保存する（T83b6、notes の decisions/2026-12-20_soil_stateを地形の場の真値の格子にする.md）。`/sim/height_grid`（3.4）とは別の、エピソード座標系によらない world 固定の格子で、将来 LiDAR から作る地形の地図と同じ形にしてある。トピックの中身は OperaSim-AGX-TAI の `docs/ros/custom_topics.md` §2。
+すべてのエピソードで、Unity の `TerrainFieldPublisher` が送る `/sim/terrain_truth`（`grid_map_msgs/GridMap`）を、`bull_ope` の `TerrainRecorder`（`recording/terrain_recorder.py`）が時系列データの記録と同じ区間（lowering〜raising）で受け取り、`<時系列データの名前>_terrain.npz` に保存する（T83b6、notes の decisions/2026-12-20_soil_stateを地形の場の真値の格子にする.md）。`/sim/height_grid`（3.4）とは別の、エピソード座標系によらない world 固定の格子で、将来 LiDAR から作る地形の地図と同じ形にしてある。トピックの中身は OperaSim-AGX-TAI の `docs/ros/custom_topics.md` の `/sim/terrain_truth` の節。
 
 | キー | 形・型 | 内容 |
 | --- | --- | --- |
