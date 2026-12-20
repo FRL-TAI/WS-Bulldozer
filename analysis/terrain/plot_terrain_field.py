@@ -72,6 +72,21 @@ def draw_bars(ax, z, k, row, sel_x, sel_y, norm, base, title):
     ax.view_init(elev=32, azim=-120)
 
 
+def run_label(df, base_path):
+    """図の題に入れるエピソードの名前・土・深さを記録から作る（深さは running の目標の深さの中央値）。"""
+    name = os.path.basename(base_path)
+    parts = name.split("_", 2)
+    ep = parts[2] if len(parts) == 3 and parts[0].isdigit() else name
+    run = df[df["phase"] == "running"] if "phase" in df else df
+    soil = ""
+    if "label_c" in df and "label_phi" in df:
+        soil = f"c {df['label_c'].iloc[0] / 1000:.1f} kPa・φ {df['label_phi'].iloc[0]:.1f}°・"
+    td = run["target_depth"].dropna() if "target_depth" in run else []
+    td = td[td > -0.1] if len(td) else td   # 排土板を上げている行（目標が大きく負）を除く
+    depth = f"深さ {float(np.median(td)) * 100:.0f} cm" if len(td) else "深さ —"
+    return f"{ep}、{soil}{depth}"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("run")
@@ -116,7 +131,7 @@ def main():
         if i == 0:
             ax.legend(loc="upper left", fontsize=8)
     fig.colorbar(cm.ScalarMappable(norm=norm, cmap="viridis"), ax=fig.axes, shrink=0.5, label="高さ [m]", pad=0.02)
-    fig.suptitle("地形の高さの格子が記録されていく様子（/sim/terrain_truth、dirt_1・深さ 12 cm）")
+    fig.suptitle(f"地形の高さの格子が記録されていく様子（/sim/terrain_truth、{run_label(df, base_path)}）")
     fig.savefig(os.path.join(a.out, "terrain_field_3times.png"), dpi=120, bbox_inches="tight")
     plt.close(fig)
 
