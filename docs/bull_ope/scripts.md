@@ -23,6 +23,7 @@ source install/setup.bash
     ```
     ros2 topic echo /sim/episode_status --once
     ros2 topic echo /d37pxi_24/blade_state --once
+    ros2 topic echo /d37pxi_24/soil_state --once
     ```
 
 
