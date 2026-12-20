@@ -65,6 +65,8 @@ run_<日時>_<実行名>/
 | `heightgrid_path`、`heightgrid_snapshots`、`heightgrid_rows`、`heightgrid_final` | 2026-12-21 より前の記録だけ。高さのグリッドの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_height_grid` のエピソードだけ） |
 | `terrain_path`、`terrain_frames`、`terrain_initial_changed` | 地形の高さの格子の記録のパス、記録した枚数、`elevation_initial` が変わった回数（README の 3.5） |
 | `status` | `ok`、`skipped: 理由`、`error: 内容` |
+| `retries`、`resume_wait_s` | T83b9 から。Unity とのつながりの時間切れの後にやり直した回数（0 か 1）と、`/sim/episode_status` がまた届くまでの時間 [s]（やり直さなければ `null`）（[scripts.md の 2](scripts.md#2-collect_data収集)） |
+| `request_ids` | T83b9 から。このエピソードで送った setup の `request_id`（送った順。やり直しで 2 つ、setup の前に失敗すると 0 個）。`check_watchdog.py` が (run, request_id) で Editor.log と突き合わせる |
 
 - `label_E0`：既定の硬化の設定（KE 1・NE 0.0833）では、削っている最中の地山の実際の剛性は E0 より小さい（notes の docs/phase0.md §3.4）。
 - エラーやスキップで止まったエピソードは、止まった時点までに決まっている列（エピソードの情報と `status`）だけが入る。

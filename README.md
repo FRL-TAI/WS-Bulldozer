@@ -19,8 +19,10 @@
 1. ROS-TCP-Endpointの起動  
     コンテナ内の本リポジトリ直下のワークスペースで下記を実行し、エンドポイントを起動させる
     ``` bash
-    ros2 run ros_tcp_endpoint default_server_endpoint
+    bash src/bull_ope/scripts/run_endpoint.sh /tmp/endpoint.log
     ```
+    `src/ROS-TCP-Endpoint` は FRL-TAI のフォーク（`frl-fixes` ブランチ）で、Unity のつなぎ直しで落ちたり固まったりしないように直してある。
+    `run_endpoint.sh` は、Endpoint が終わってもすぐ起動し直す（[docs/bull_ope/scripts.md の 3](docs/bull_ope/scripts.md#3-run_endpointshendpoint-の起動)）。
 
 2. OperaSim-AGX-TAIの実行ボタンを押す  
     [OperaSim-AGX-TAI](https://github.com/FRL-TAI/OperaSim-AGX-TAI)（[OperaSim-AGX](https://github.com/pwri-opera/OperaSim-AGX)を研究用に拡張したもの）をUnityのProjectとして開き、Unity Editor上部の実行ボタンを押す。  

@@ -93,7 +93,7 @@ docs/bull_ope/              このドキュメント
 
 **事前の準備**
 
-1. ROS-TCP-Endpoint を起動する（`ros2 run ros_tcp_endpoint default_server_endpoint`）。
+1. ROS-TCP-Endpoint を起動する（`bash src/bull_ope/scripts/run_endpoint.sh /tmp/endpoint.log`。[scripts.md の 3](scripts.md#3-run_endpointshendpoint-の起動)）。
 2. Unity で `FlatTerrainScene` を開いて Play し、画面右下に「データ収集」の枠が出ることを確かめる。
 3. PC のスリープを切る。Unity のウィンドウを最小化しない。
 
@@ -168,7 +168,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 ```json
 {"command": "reload"}
 
-{"command": "setup", "request_id": 12, "episode_name": "dataset_pile_push", "episode_index": 3, "total_episodes": 30,
+{"command": "setup", "request_id": 12, "run_name": "run_20261221_120000_pilot", "episode_name": "dataset_pile_push", "episode_index": 3, "total_episodes": 30,
  "phase": "setup",
  "soil": {"cohesion": 15000, "friction_angle_deg": 35, "density": 1600, "swell_factor": -1, "youngs_modulus": -1},
  "terrain_ops": [{"type": "loose_layer_rect", "x_start": 2.5, "x_end": 4.5, "y_min": -1.5, "y_max": 1.5,
@@ -180,6 +180,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 - `soil` の負の値は「変更しない」（Unity 側の材料の値のまま）。
 - `terrain_ops` の座標は、設定時の刃先の中点を原点とし、x が前方、y が左方 [m]。`loose_layer_rect` は範囲内に厚さ `value` [m] の緩い土の層を積み、`compaction_rect` は範囲内の締固めの程度を `value` にする（深さ `depth` [m] まで）。どちらも Unity 側で `AGX_GRID_CONTROL` が有効なときだけ使える（このプロジェクトでは有効）。
 - `setup` は、届いたことが確かめられるまで1秒ごとに再送する（Unity 側は同じ `request_id` を無視する）。
+- `request_id` は起動した時刻（秒、mod 100000）から 1 ずつ増やす。実行をまたぐと重なりうるので、`run_name`（実行の名前。collect_data・estimate_demo は出力のフォルダ名 `run_*`、test_episode は `test_<記録のファイル名>`）も送る。Unity は Editor.log の setup の行に `run=<run_name>` を書き、`analysis/validation/check_watchdog.py` は (run, request_id) でエピソードと突き合わせる（T83b9 の R3）。前の「前の実行の始まりから 120 s あける」規則はなくした。
 
 **`/sim/episode_status` の例**
 

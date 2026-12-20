@@ -7,6 +7,7 @@ ROS2 のコマンドとして使えるスクリプトは次の2つ。本番の�
 | --- | --- |
 | `ros2 run bull_ope test_episode` | 1つのエピソードを1回試走し、記録したデータを点検する。排土板の向きの較正にも使う |
 | `ros2 run bull_ope collect_data` | 複数のエピソードを順に実行し、データを集める |
+| `bash src/bull_ope/scripts/run_endpoint.sh` | ROS-TCP-Endpoint を起動し、落ちたら起動し直す（ROS2 のコマンドではなく、シェルのスクリプト） |
 
 **事前の準備（どちらも共通）**
 
@@ -16,7 +17,7 @@ colcon build --packages-select bull_ope --symlink-install   # 初回、または
 source install/setup.bash
 ```
 
-1. ROS-TCP-Endpoint を起動する（`ros2 run ros_tcp_endpoint default_server_endpoint`）。
+1. ROS-TCP-Endpoint を起動する（`bash src/bull_ope/scripts/run_endpoint.sh /tmp/endpoint.log`。下の 3）。
 2. Unity で `FlatTerrainScene` を開いて Play する。
 3. 次のトピックが届いていることを確かめる（届いていなければ、スクリプトが「受信待ち」と表示して待ち続ける）。
 
@@ -66,6 +67,8 @@ t=  3.5s  dist= 1.62m  v=0.48m/s  depth=  7.9cm (目標   8.0)  Fx= -12.35kN  Fz
 
 エラー（`InvalidCommand`、`SafetyStop`、エピソードの例外など）で止まった場合は、トレースバックを表示して終了コード 1 で終わる。CSV はそこまでの分が保存されるので、`analysis/validation/check_recording.py` で点検できる。
 
+setup の指令の実行の名前（`run_name`）は `test_<記録のファイル名>`（例 `test_20261221_120000_stress_short`）。見張りの作動は、記録の CSV を `analysis/validation/check_watchdog.py` に渡して確かめる（下の 2 の「収集の後の点検」）。
+
 
 ## 2. collect_data：収集
 ```
@@ -101,5 +104,37 @@ ros2 run bull_ope collect_data --episodes dataset_flat_cut --num 20 --seed 100 \
 - エピソードが1つ終わるごとに、`episodes.jsonl` に1行追記し、経過時間と残り時間の目安をログに出す。
 - 失敗・スキップしても次のエピソードに進む（[episodes.md の 1.4](episodes.md#14-失敗スキップの扱い)）。
 - 1エピソードには、走行時間に加えて約 10 秒（読み込み直し 約 1.2 秒、待ち時間、地面の高さの計測、排土板の上げ下げ）かかる。
+- エラーが `--max-consecutive-errors`（既定 3）回続いたら止める（終了コード 2）。
+- **Unity とのつながりの時間切れでは、つなぎ直しを見て 1 回だけやり直す**（T83b9 の E3）。
+  - 対象は `ConnectionTimeout`：読み込み直しの完了（`boot_id` の変化）が `RELOAD_TIMEOUT`（60 s）で届かない、setup の応答が `SETUP_TIMEOUT`（30 s）で届かない、トピックが届かない、シミュレーション時刻が `SIM_STALL_TIMEOUT`（15 s、実時間）進まない。
+  - そのあと `/sim/episode_status` がまた届いたら（つなぎ直しが済んだら。`boot_id` が新しくても前のままでもよい）、すぐにそのエピソードをやり直す。`RESUME_TIMEOUT`（60 s）たっても届かなければ、失敗として数える。どちらの時間も戻らないときの打ち切りで、待ってから進むための時間ではない。
+  - やり直した回数（`retries`）と届くまでの時間（`resume_wait_s`）を `episodes.jsonl` に書き、実行の最後に「E3 のやり直し」としてログに要約する。
+- setup の指令に実行の名前（出力のフォルダ名）を入れる（R3。[README の 3.1](README.md#31-通信するトピック)）。エピソードごとに送った setup の番号を `episodes.jsonl` の `request_ids` に書く。前の実行から間をあけずに次の実行を始めてよい。
 
 出力の内容は [output_data.md](output_data.md) を参照。
+
+**収集の後の点検（見張りの作動）**
+
+Unity の `CommandWatchdog` が指令を 0 にしたエピソードは status が ok のまま残るので、Editor.log と突き合わせて確かめる（WSL 上で）：
+
+```
+python3 analysis/validation/check_watchdog.py data/agx242/<…>/run_*            # collect_data・estimate_demo の実行フォルダ
+python3 analysis/validation/check_watchdog.py data/agx242/test/<日時>_<名前>.csv  # test_episode の記録
+```
+
+NG（`TRIPPED` あり）・不明のエピソードは回し足す。Editor.log は Unity を起動し直すと Editor-prev.log に移り、その前は消えるので、次に Unity を起動し直す前に点検する。
+
+
+## 3. run_endpoint.sh：Endpoint の起動
+```
+bash src/bull_ope/scripts/run_endpoint.sh [ログのファイル]   # コンテナの中で。既定のログは /tmp/endpoint.log
+```
+
+- ROS-TCP-Endpoint を起動し、終わったら（落ちた・kill された）すぐ起動し直す（T83b9 の E2）。起動と終了の行（`[run_endpoint] … 起動 n 回目`・`終了 code=…`）を、Endpoint の出力と同じログに書く。
+- 止めるときは、このスクリプトに Ctrl-C（SIGINT）か SIGTERM を送る。Endpoint も止めてから終わる。
+- `src/ROS-TCP-Endpoint` は FRL-TAI のフォーク（`frl-fixes`）で、元の 0.7.0 から次を直してある（T83b9 の E1。直した箇所には `[FRL]` のコメント）。
+  - 登録し直しでは、古いノードを executor から外してから壊す（0.7.0 は逆の順で、`InvalidHandle` でプロセスが落ちることがあった）。
+  - 同じトピック・同じ型・同じ設定の登録し直しでは、ノードを作り直さない（Unity はつなぎ直すたびにすべてを登録し直す）。
+  - executor の `InvalidHandle` はログに出して回り続ける。
+  - 受信の例外（`UnicodeDecodeError` など。Unity から届くバイトの区切りがずれたとき）では、その接続だけを閉じる。
+- Unity 側は `RosConnectionWatchdog`（SimControl）が、つながらない・答えが返らない状態が 5 s 続くと接続を作り直す（U1）。
