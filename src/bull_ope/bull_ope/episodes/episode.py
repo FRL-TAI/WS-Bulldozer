@@ -38,20 +38,51 @@ class TerrainOp:
 
     エピソード座標系：開始時の刃先中点を原点とし、x が車体の前方、y が左方 [m]。
 
-    type:
-      "compaction_rect"  : 範囲内の地表から depth [m] までの締固めの程度を value にする
-      "loose_layer_rect" : 範囲内に厚さ value [m] の緩い土の層（締固め 1/膨張率）を積む
+    type と使うフィールド:
+      "compaction_rect"  : 範囲（x_start〜x_end・y_min〜y_max）の地表から depth [m] までの締固めの程度を value にする
+      "loose_layer_rect" : 範囲（同上）に厚さ value [m] の緩い土の層（締固め 1/膨張率）を積む
+      "loose_cone"       : 中心 (x, y)・高さ height・底面の半径 radius [m] の円錐の形に緩い土を積む（T83b10）。
+                           マスの厚さは、中心からの水平距離 r で height × max(0, 1 − r/radius)。radius は必須（0 より大きい）
+
+    順番の約束：Unity は terrain_ops を並んだ順に加工する。締固めと土を積む加工を組み合わせるときは、
+    「締固め → 土を積む」の順に並べる（後から締め固めると、積んだ土も締め固めてしまう）。
+
+    to_msg_dict() は type ごとに使うフィールドだけを送る（Unity の JsonUtility は送られなかったフィールドを 0 にする）。
+    長方形の 2 種類は、前と同じ 7 つ（type・x_start・x_end・y_min・y_max・value・depth）を送る。
     """
     type: str
-    x_start: float
-    x_end: float
-    y_min: float
-    y_max: float
+    x_start: Optional[float] = None
+    x_end: Optional[float] = None
+    y_min: Optional[float] = None
+    y_max: Optional[float] = None
     value: float = 1.0
     depth: float = 0.0
+    x: Optional[float] = None
+    y: Optional[float] = None
+    height: Optional[float] = None
+    radius: Optional[float] = None
+
+    RECT_TYPES = ("compaction_rect", "loose_layer_rect")
+    RECT_FIELDS = ("type", "x_start", "x_end", "y_min", "y_max", "value", "depth")
+    CONE_FIELDS = ("type", "x", "y", "height", "radius")
+
+    def __post_init__(self):
+        if self.type in self.RECT_TYPES:
+            missing = [k for k in ("x_start", "x_end", "y_min", "y_max") if getattr(self, k) is None]
+            if missing:
+                raise ValueError(f"{self.type} に {missing} がありません")
+        elif self.type == "loose_cone":
+            missing = [k for k in ("x", "y", "height") if getattr(self, k) is None]
+            if missing:
+                raise ValueError(f"loose_cone に {missing} がありません")
+            if self.radius is None or not self.radius > 0:
+                raise ValueError(f"loose_cone の radius は必須で、0 より大きくする（{self.radius}）")
+        else:
+            raise ValueError(f"不明な地形の加工: {self.type}")
 
     def to_msg_dict(self) -> dict:
-        return asdict(self)
+        keys = self.CONE_FIELDS if self.type == "loose_cone" else self.RECT_FIELDS
+        return {k: getattr(self, k) for k in keys}
 
 
 @dataclass
