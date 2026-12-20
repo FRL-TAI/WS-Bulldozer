@@ -107,6 +107,7 @@ ros2 run bull_ope collect_data --episodes dataset_flat_cut --num 20 --seed 100 \
 - エラーが `--max-consecutive-errors`（既定 3）回続いたら止める（終了コード 2）。
 - **Unity とのつながりの時間切れでは、つなぎ直しを見て 1 回だけやり直す**（T83b9 の E3）。
   - 対象は `ConnectionTimeout`：読み込み直しの完了（`boot_id` の変化）が `RELOAD_TIMEOUT`（60 s）で届かない、setup の応答が `SETUP_TIMEOUT`（30 s）で届かない、トピックが届かない、シミュレーション時刻が `SIM_STALL_TIMEOUT`（15 s、実時間）進まない。
+  - setup の後にシーンが読み込み直された（`episode_status` の `boot_id` が変わった）ときも同じ扱い（`SceneReloaded`、`ConnectionTimeout` の子）。Unity の `RosConnectionWatchdog` が接続を作り直せずにシーンを読み込み直した場合など。走行の途中でも、制御周期ごとに安全の点検より先に見るので、開始位置に戻った機体を安全の点検で止めることはない。test_episode も同じく 1 回だけやり直す。
   - そのあと `/sim/episode_status` がまた届いたら（つなぎ直しが済んだら。`boot_id` が新しくても前のままでもよい）、すぐにそのエピソードをやり直す。`RESUME_TIMEOUT`（60 s）たっても届かなければ、失敗として数える。どちらの時間も戻らないときの打ち切りで、待ってから進むための時間ではない。
   - やり直した回数（`retries`）と届くまでの時間（`resume_wait_s`）を `episodes.jsonl` に書き、実行の最後に「E3 のやり直し」としてログに要約する。
 - setup の指令に実行の名前（出力のフォルダ名）を入れる（R3。[README の 3.1](README.md#31-通信するトピック)）。エピソードごとに送った setup の番号を `episodes.jsonl` の `request_ids` に書く。前の実行から間をあけずに次の実行を始めてよい。
