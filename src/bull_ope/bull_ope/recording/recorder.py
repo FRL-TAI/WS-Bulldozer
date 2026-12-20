@@ -66,9 +66,10 @@ class Recorder:
         self.phase = ""
         self.target_depth = float("nan")   # runner が設定する、制限後の目標深さ [m]（排土板を上げるときは −RAISE_HEIGHT）
         self.depth_clipped = False         # 目標深さを制限したか
+        self.row_sources = []                # 行ごとに足す値を返す関数（例：格子から作った地形 3 成分。T83b8）
         iface.blade_listeners.append(self._on_blade)
 
-    def start(self, path, ground_h0, origin_xy, labels, meta):
+    def start(self, path, ground_h0, origin_xy, labels, meta, constants=None):
         with self.lock:
             self.path = path
             self.file = open(path, "w", newline="")
@@ -77,6 +78,7 @@ class Recorder:
             self.x0, self.y0 = origin_xy
             self.labels = labels
             self.meta = meta
+            self.constants = dict(constants or {})   # エピソードの間変わらない列（h0_grid など。T83b8）
             self.t0 = None
             self.prev_t = None
             self.cut_volume = 0.0
@@ -155,6 +157,10 @@ class Recorder:
             row.update(cmd_vx=self.iface.cmd_vx, cmd_wz=self.iface.cmd_wz, cmd_lift=self.iface.cmd_lift)
             row.update(ground_h0=self.ground_h0, depth=depth, speed=speed, distance=distance,
                        cut_volume=self.cut_volume, slip_ratio=slip)
+            # T83b8 段1：terrain_truth の格子から作った h0_grid・地形 3 成分（今の値と並べて比べる）
+            row.update(self.constants)
+            for src in self.row_sources:
+                row.update(src())
             row.update(self.labels)
 
             if self.writer is None:

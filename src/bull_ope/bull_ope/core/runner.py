@@ -21,6 +21,7 @@ import numpy as np
 
 from .. import config as C
 from ..episodes import Command, Observation
+from ..estimation import grid_terrain as GT
 from ..recording.compaction_recorder import CompactionRecorder, HeightGridRecorder
 from ..recording.terrain_recorder import TerrainRecorder
 from ..recording.recorder import Recorder
@@ -45,6 +46,8 @@ class EpisodeRunner:
         self.compaction = CompactionRecorder(iface)
         self.heightgrid = HeightGridRecorder(iface)   # T57
         self.terrain = TerrainRecorder(iface)         # T83b6（地形の高さの格子）
+        self.grid_probe = GT.GridTerrainProbe(iface)  # T83b8（格子から地形 3 成分を作り、記録の列 grid_* に出す）
+        self.recorder.row_sources.append(lambda: self.grid_probe.latest)
 
     # ----- 補助関数 -----
     def _phase(self, phase):
@@ -106,16 +109,48 @@ class EpisodeRunner:
         self._check_safety(stop_on_depth)
         self.iface.sleep_sim(C.CONTROL_PERIOD)
 
-    def _measure_ground(self, duration=0.5):
-        vals = []
+    def _measure_ground(self, duration=0.5, grid_timeout=2.0):
+        """刃先の前の地面の高さ h0 を測る。
+
+        h0：soil_truth の ground_ahead を duration 秒の間 50 Hz で読んだ中央値（今の制御の基準）。
+        h0_grid（T83b8 段1、並べて比べるだけ）：同じ duration 秒の間に届いた terrain_truth の格子それぞれで、
+        ground_ahead と同じ点（刃先の中点から前方 0.5 m）の elevation を双一次補間した値の中央値。
+        その間に格子が 1 つも届かなければ、次の格子を grid_timeout 秒まで待ち、待った時間（シミュレーション時刻）を返す。
+        返り値 (h0, {"h0_grid", "h0_grid_n", "h0_grid_wait"})
+        """
+        vals, gvals = [], []
+        last_stamp = None
+
+        def read_grid():
+            nonlocal last_stamp
+            tr, b, p = self.iface.terrain, self.iface.blade, self.iface.pose
+            if tr is None or b is None or p is None or tr["stamp"] == last_stamp:
+                return
+            last_stamp = tr["stamp"]
+            gx, gy = GT.h0_point(b["edge_x"], b["edge_y"], p["yaw"])
+            gvals.append(GT.bilinear(tr, gx, gy))
+
         t0 = self.iface.now()
+        # 窓より前に届いていた格子は数えない
+        last_stamp = (self.iface.terrain or {}).get("stamp")
         while self.iface.now() - t0 < duration:
             vals.append(self.iface.blade.get("ground_ahead", float("nan")))
+            read_grid()
             self.iface.sleep_sim(0.02)
+        t_end = self.iface.now()
+        while not gvals and self.iface.now() - t_end < grid_timeout:
+            read_grid()
+            if not gvals:
+                self.iface.sleep_sim(0.02)
+        wait = (self.iface.now() - t_end) if gvals else math.nan
         h0 = float(np.nanmedian(vals)) if vals else float("nan")
         if not math.isfinite(h0):
             raise RuntimeError("ground_ahead が取得できません（BladeStatePublisher を確認）")
-        return h0
+        g = np.asarray(gvals, float)
+        h0_grid = float(np.nanmedian(g)) if np.isfinite(g).any() else math.nan
+        if not math.isfinite(h0_grid):
+            self.iface.get_logger().warn("terrain_truth の格子から h0_grid を求められませんでした（格子が届かない・範囲の外）")
+        return h0, {"h0_grid": h0_grid, "h0_grid_n": int(np.isfinite(g).sum()), "h0_grid_wait": wait}
 
     def _observe(self, t0, h0, x0, y0):
         b, p = self.iface.blade, self.iface.pose
@@ -171,7 +206,7 @@ class EpisodeRunner:
         iface.sleep_sim(C.SETTLE_TIME)            # 機体が着地して落ち着くのを待つ
 
         # 2. 基準の地面高さと開始位置
-        h0 = self._measure_ground()
+        h0, h0g = self._measure_ground()
         x0, y0 = iface.pose["x"], iface.pose["y"]
         # 安全確認の基準（開始時の位置・傾き・地面の高さ）
         self._safety_ref = {"x": x0, "y": y0, "h0": h0,
@@ -191,7 +226,7 @@ class EpisodeRunner:
 
         # 3. 記録開始
         if csv_path:
-            self.recorder.start(csv_path, h0, (x0, y0), labels, meta)
+            self.recorder.start(csv_path, h0, (x0, y0), labels, meta, constants=h0g)
             # 地形の高さの格子（/sim/terrain_truth、T83b6）を同じ範囲で <名前>_terrain.npz に記録する
             self.terrain.start(os.path.splitext(csv_path)[0] + "_terrain.npz",
                                phase_fn=lambda: self.recorder.phase)
@@ -205,7 +240,7 @@ class EpisodeRunner:
                 grid_path = os.path.splitext(csv_path)[0] + "_heightgrid.csv"
                 self.heightgrid.start(grid_path, st.get("request_id"))
         summary = {
-            "ground_h0": h0, **labels,
+            "ground_h0": h0, **h0g, **labels,
             # 開始位置・向き（読み込み直しで毎回同じ状態から始まっているかの記録）
             "start_x": x0, "start_y": y0, "start_yaw_deg": math.degrees(iface.pose["yaw"]),
         }

@@ -154,6 +154,7 @@ class DemoRunner(EpisodeRunner):
         super().__init__(iface)
         iface.blade_listeners.remove(self.recorder._on_blade)   # 既定の Recorder を TapRecorder に替える
         self.recorder = TapRecorder(iface)
+        self.recorder.row_sources.append(lambda: self.grid_probe.latest)   # T83b8 段1
         self.on_phase = on_phase
 
     def _phase(self, phase):
