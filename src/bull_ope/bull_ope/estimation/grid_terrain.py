@@ -11,7 +11,9 @@ h0（Unity の ground_ahead と同じ点）：刃先の中点から、水平の�
   ground_ahead は Unity の TerrainData の高さ（粒子を含まない）を Terrain.SampleHeight で補間した値。
   setup の後・lowering の前は刃の前に粒子がないので、粒子を含む elevation と同じ値になる見込み（段1 で比べる）。
 
-地形 3 成分（Unity の PileVolume と同じ範囲・同じ数え方。マスの中心が長方形に入るものを数える）：
+地形 3 成分（Unity の PileVolume と同じ範囲・同じ数え方。マスの中心が長方形に入るものを数える）。
+  段1 の 27 本（区切り 12 の平均）では、soil_truth の値に対して vis_net_pos +4.3%・vis_net_neg +2.1%・
+  pile_volume_vis_wide −0.3%（中央値）。基準は格子の elevation_initial（setup の後）のまま（決定 2026-12-21 の 3）：
   vis_net_pos / vis_net_neg：刃先の後ろ 16 m 〜 前 3 m・左右 ±3 m で、Σ max(±(elevation − elevation_initial), 0)·A
     Unity は粒子を含む高さ場 hB と、シーンを読み込んだ直後（setup の前）の hB の差。格子は max(hB, 地形の高さ) と、
     setup の後の elevation_initial の差（setup で地形を加工しないエピソードでは同じ）。
@@ -85,7 +87,9 @@ class GridTerrainProbe:
     """terrain_truth が届くたびに、その stamp に最も近い刃先の位置と機体の向きで地形 3 成分を求めて持つ（記録用）。
 
     刃先の位置は blade_state（50 Hz）の edge_x・edge_y、向きは global_pose の yaw（どちらも受信のたびに履歴に入れる）。
-    latest = {"grid_stamp": 格子の stamp, "grid_vis_net_pos": …, "grid_vis_net_neg": …, "grid_pile_volume_vis_wide": …}
+    latest = {"terrain_stamp": 格子の stamp, "vis_net_pos": …, "vis_net_neg": …, "pile_volume_vis_wide": …}
+    ep*.csv の列名は、T83b8 段2 より前の soil_truth の地形 3 成分と同じ（出どころは config.json の TERRAIN3_SOURCE）。
+    段1 では grid_stamp・grid_vis_net_pos などの名前で、soil_truth の値と並べて記録した。
     """
     HIST = 100   # 刃先の位置の履歴（2 s 分）
 
@@ -100,7 +104,7 @@ class GridTerrainProbe:
 
     @staticmethod
     def empty():
-        return {"grid_stamp": math.nan, **{f"grid_{c}": math.nan for c in GRID_COLS}}
+        return {"terrain_stamp": math.nan, **{c: math.nan for c in GRID_COLS}}
 
     def reset(self):
         self.hist = []
@@ -121,4 +125,4 @@ class GridTerrainProbe:
         t = d["stamp"]
         _, ex, ey, yaw = min(self.hist, key=lambda h: abs(h[0] - t))
         v = terrain3(d, ex, ey, yaw)
-        self.latest = {"grid_stamp": t, **{f"grid_{c}": x for c, x in zip(GRID_COLS, v)}}
+        self.latest = {"terrain_stamp": t, **dict(zip(GRID_COLS, v))}

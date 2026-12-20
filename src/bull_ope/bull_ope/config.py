@@ -4,11 +4,16 @@ import os
 # ---------------- トピック ----------------
 NS = "/d37pxi_24"
 TOPIC_BLADE_STATE = f"{NS}/blade_state"        # BladeStatePublisher.cs（排土板の値。sim_time・力・刃先・幅・角度）
-TOPIC_SOIL_TRUTH = "/sim/debug/soil_truth"     # BladeStatePublisher.cs（周りの土の値 72 個。sim_time・地面の高さ・山・締固め。T83b6 で soil_state から /sim/soil_truth、
-                                               # T83b7 で今の名前に替えた。T83c の関門を /sim/earthmoving_truth で通したら Unity が送るのをやめる）
-TOPIC_EARTHMOVING_TRUTH = "/sim/earthmoving_truth"  # BladeStatePublisher.cs（推定器に効きそうなマクロな量 7 個。T83b7。bull_ope は購読しない。照合は analysis/validation/check_earthmoving_truth.py）
-# debug/soil_truth の末尾にある照合用の値。self.blade と ep*.csv には入れない（列を 156 のままにする。T83b7 段1'）
-SOIL_TRUTH_DEBUG_ONLY = ("pile_static_mass_k",)
+TOPIC_EARTHMOVING_TRUTH = "/sim/earthmoving_truth"  # BladeStatePublisher.cs（推定器に効きそうなマクロな量 7 個。T83b7）。
+                                                   # T83b8 から blade_state と sim_time で突き合わせて 1 行にする（記録の基準）
+# earthmoving_truth の値の名前（sim_time を除く 6 個。ep*.csv の列。T83b8）
+EARTHMOVING_NAMES = ("wedge_mass", "front_flow_mass", "inner_fill_ratio",
+                     "pile_static_mass", "pile_flow_mass", "cut_volume_step")
+# /sim/debug/soil_truth（72 個）は T83b8 段2 から購読しない（decisions/2026-12-20_debug_soil_truthをT83cの前に消しh0をterrain_truthから求める.md）
+# 深さ制御の基準 h0 と、(i) の入力の地形 3 成分の出どころ（config.json に残す。T83b8 段2 より前の記録は
+# h0 = soil_truth の ground_ahead、地形 3 成分 = soil_truth の vis_net_pos・vis_net_neg・pile_volume_vis_wide）
+H0_SOURCE = "terrain_truth"        # 格子の elevation を刃先の前 0.5 m で双一次補間（ground_ahead より 0.46 mm 低い。T83b8 段1）
+TERRAIN3_SOURCE = "terrain_truth"  # 格子の elevation − elevation_initial（setup の後）を Unity の PileVolume と同じ範囲で足す（暫定）
 TOPIC_TERRAIN_TRUTH = "/sim/terrain_truth"     # TerrainFieldPublisher.cs（地形の高さの格子の真値 grid_map_msgs/GridMap。world 固定。T83b6 で /d37pxi_24/soil_state として作り、名前を替えた）
 TOPIC_JOINT_STATES = f"{NS}/joint_states"
 TOPIC_POSE = f"{NS}/global_pose"

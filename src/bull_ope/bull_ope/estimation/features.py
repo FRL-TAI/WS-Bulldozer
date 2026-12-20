@@ -12,6 +12,10 @@
     地形3成分（vis_net_pos, vis_net_neg, pile_volume_vis_wide）の最後の区切り（7.5〜8.125 m）の平均 = 63 個。
     lift・tilt は関節の力 [kN]、drive は左右の履帯のトルクの和 ÷ 0.352 m [kN]、depth [m]、speed は v_forward [m/s]。
 
+地形3成分の出どころ：T83b8 段2 から、bull_ope が /sim/terrain_truth の格子から作った値（estimation/grid_terrain.py、
+列名は同じ。config.json の TERRAIN3_SOURCE）。それより前の記録は Unity の soil_truth の値（暫定の置き換え。
+(i) の入力は T84 の取り直しで吟味し直す。notes decisions/2026-12-20_debug_soil_truthをT83cの前に消しh0をterrain_truthから求める.md の 3）。
+
 決定：notes の decisions/2026-12-15_推定の作業の後に戻りながら(i)で推論する.md
 """
 import math

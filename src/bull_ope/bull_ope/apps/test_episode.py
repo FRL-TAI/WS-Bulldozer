@@ -28,9 +28,9 @@ from ..ros.shutdown import close, init_without_signal_handlers
 # 点検結果で特に注目する列
 KEY_COLUMNS = [
     "F_total_x", "F_total_y", "F_total_z", "F_pen_x", "F_sep_x", "F_def_x", "F_con_x",
-    "edge_z", "blade_width", "blade_alpha_deg", "ground_ahead", "depth", "speed", "distance",
-    "cut_volume", "front_soil_mass", "excavated_volume_step",
-    "state_compaction_mean", "state_compaction_std", "state_compaction_n",
+    "edge_z", "blade_width", "blade_alpha_deg", "ground_h0", "depth", "speed", "distance",
+    "cut_volume", "wedge_mass", "cut_volume_step", "pile_static_mass", "pile_flow_mass",
+    "vis_net_pos", "vis_net_neg", "pile_volume_vis_wide",
     "lift_joint_effort", "right_track_effort", "left_track_effort", "pitch", "slip_ratio",
 ]
 

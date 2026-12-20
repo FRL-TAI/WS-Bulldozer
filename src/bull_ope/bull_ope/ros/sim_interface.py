@@ -43,7 +43,7 @@ def quat_rotate(q, v):
 class SimInterface(Node):
     def __init__(self):
         super().__init__("bull_ope", parameter_overrides=[Parameter("use_sim_time", value=True)])
-        self.blade  = None  # blade_state と soil_truth を同じ sim_time で合わせた最新値 {名前: 値}
+        self.blade  = None  # blade_state と earthmoving_truth を同じ sim_time で合わせた最新値 {名前: 値}（T83b8）
         self.terrain = None  # terrain_truth（地形の高さの格子、GridMap）の最新値（_on_terrain の説明。T83b6）
         self.joints = None  # joint_states   の最新値 {"lift_joint_pos": …}
         self.pose   = None  # global_pose    の最新値 {"x": …}
@@ -55,9 +55,10 @@ class SimInterface(Node):
         self.cmd_wz = 0.0
         self.cmd_lift = 0.0
 
-        self.blade_listeners = []   # blade_state・soil_truth が同じ sim_time でそろうたびに呼ぶ関数（記録用）
+        self.blade_listeners = []   # blade_state・earthmoving_truth が同じ sim_time でそろうたびに呼ぶ関数（記録用）
         self.terrain_listeners = [] # terrain_truth（地形の高さの格子）を受信するたびに呼ぶ関数（記録用。引数は self.terrain と同じ辞書。T83b6）
-        # blade_state・soil_truth の突き合わせ（T83b5。T83b6 で soil_state から soil_truth に名前が替わった）。
+        # blade_state・earthmoving_truth の突き合わせ（T83b5 で blade_state・soil_state として作り、
+        # T83b8 で相手を /sim/debug/soil_truth から /sim/earthmoving_truth に替えた）。
         # sim_time → 値の辞書。相手を待っているものだけを置く
         self._pend_blade = {}
         self._pend_soil = {}
@@ -70,7 +71,7 @@ class SimInterface(Node):
         self._request_id = int(time.time()) % 100000
 
         self.create_subscription(Float64MultiArray, C.TOPIC_BLADE_STATE, self._on_blade, 50)
-        self.create_subscription(Float64MultiArray, C.TOPIC_SOIL_TRUTH, self._on_soil, 50)
+        self.create_subscription(Float64MultiArray, C.TOPIC_EARTHMOVING_TRUTH, self._on_soil, 50)
         self.create_subscription(GridMap, C.TOPIC_TERRAIN_TRUTH, self._on_terrain, 10)
         self.create_subscription(JointState, C.TOPIC_JOINT_STATES, self._on_joints, 50)
         self.create_subscription(Odometry, C.TOPIC_POSE, self._on_pose, 50)
@@ -99,16 +100,16 @@ class SimInterface(Node):
         self._pair(self._named(msg), self._pend_soil, self._pend_blade, mine_first=False)
 
     def _pair(self, d, mine, other, mine_first):
-        """blade_state・soil_truth を sim_time で突き合わせる（T83b5。soil_truth は T83b6 までの soil_state）。
+        """blade_state・earthmoving_truth を sim_time で突き合わせる（T83b5。相手は T83b8 で debug/soil_truth から替えた）。
 
         Unity は 2 つを同じステップで同じ sim_time を入れて送る。相手がそろったら、
-        blade_state の値 → soil_truth の値（sim_time を除く）の順に合わせた辞書を self.blade に入れ、
-        blade_listeners を呼ぶ。合わせた名前と順番は、分ける前の blade_state と同じ（記録の列は変わらない）。
+        blade_state の値 → earthmoving_truth の値（sim_time を除く）の順に合わせた辞書を self.blade に入れ、
+        blade_listeners を呼ぶ。
         そろった sim_time より前で相手を待っているものは、もう相手が来ないとみなして捨て、pair_dropped に数える。
         """
         t = d.get("sim_time")
         if t is None:
-            self.get_logger().warn("blade_state・soil_truth に sim_time がありません", throttle_duration_sec=5.0)
+            self.get_logger().warn("blade_state・earthmoving_truth に sim_time がありません", throttle_duration_sec=5.0)
             return
         with self._pair_lock:
             o = other.pop(t, None)
@@ -122,8 +123,7 @@ class SimInterface(Node):
                     self._drop(pend, k)
         blade, soil = (d, o) if mine_first else (o, d)
         merged = dict(blade)
-        # SOIL_TRUTH_DEBUG_ONLY（照合用に debug/soil_truth の末尾に足した値）は入れない（記録の列を変えない。T83b7）
-        merged.update((k, v) for k, v in soil.items() if k != "sim_time" and k not in C.SOIL_TRUTH_DEBUG_ONLY)
+        merged.update((k, v) for k, v in soil.items() if k != "sim_time")
         self.blade = merged
         for cb in list(self.blade_listeners):
             cb(merged)
@@ -131,7 +131,7 @@ class SimInterface(Node):
     def _drop(self, pend, t):
         del pend[t]
         self.pair_dropped += 1
-        self.get_logger().warn(f"blade_state・soil_truth の片方しか届かなかった sim_time {t:.3f} を捨てました"
+        self.get_logger().warn(f"blade_state・earthmoving_truth の片方しか届かなかった sim_time {t:.3f} を捨てました"
                                f"（このエピソードで {self.pair_dropped} 個目）", throttle_duration_sec=1.0)
 
     def reset_pair_dropped(self):
@@ -287,11 +287,11 @@ class SimInterface(Node):
             time.sleep(0.005)
 
     def wait_ready(self, timeout=30.0):
-        """blade_state・soil_truth（の組） / terrain_truth（地形の格子） / joint_states / global_pose / episode_status が届き、
+        """blade_state・earthmoving_truth（の組） / terrain_truth（地形の格子） / joint_states / global_pose / episode_status が届き、
         /sim/episode_cmd の送信が Unity 側とつながるまで待つ"""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            missing = [n for n, v in [("blade_state・soil_truth", self.blade), ("terrain_truth（地形の格子）", self.terrain),
+            missing = [n for n, v in [("blade_state・earthmoving_truth", self.blade), ("terrain_truth（地形の格子）", self.terrain),
                                       ("joint_states", self.joints),
                                       ("global_pose", self.pose), ("episode_status", self.status)]
                        if v is None]

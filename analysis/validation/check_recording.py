@@ -42,6 +42,12 @@ episodes.jsonl がないので、この項目は判定されない。その記�
 高さのグリッドの記録も同じ考え方で、episodes.jsonl の record_height_grid が true なら、heightgrid_rows が 0
 （または値がない）か heightgrid_final が false なら NG にする。record_height_grid の値がない記録（T57 より前）は判定しない。
 
+T83b8 段2 からの記録（新しい形式。earthmoving_truth の列 wedge_mass がある記録）では、debug/soil_truth 由来の列
+（NEW_COLS・state_*・ground_* など）がないのが正しいので「旧形式」とは表示せず、代わりに新しい形式の列
+（NEW_FORMAT_COLS：earthmoving_truth の 6 個・地形 3 成分・h0 を求めたときの格子の数と待った時間）がそろっているかを
+欠損の項目で確かめる（足りなければ NG）。地形 3 成分は格子から作るので、最初の格子が届く前の行は NaN になりうる
+（記録は h0 を測った後に始まるので、ふつうは起きない）。
+
 エラーで途中終了したエピソードの CSV も点検できる ( 途中で切れていないか、NaN がないかの確認 ) 
 """
 import argparse
@@ -74,6 +80,12 @@ NEW_COLS = ["label_maxDensity",                                                #
 # T14 より前の記録では、列はあるが全行 NaN ( 旧形式 ) 。一部の行だけ NaN なら想定外
 OLD_ALL_NAN_COLS = {"front_soil_mass", "excavated_volume_step"}
 
+# T83b8 段2 からの記録の列（wedge_mass があれば新しい形式とみなす）
+NEW_FORMAT_KEY = "wedge_mass"
+NEW_FORMAT_COLS = ["wedge_mass", "front_flow_mass", "inner_fill_ratio", "pile_static_mass", "pile_flow_mass",
+                   "cut_volume_step", "terrain_stamp", "vis_net_pos", "vis_net_neg", "pile_volume_vis_wide",
+                   "h0_grid_n", "h0_grid_wait"]
+
 # エピソード中に一定で正常な列
 EXPECTED_CONST_PREFIX = ("label_",)
 EXPECTED_CONST = {"episode_index", "episode_name", "seed", "phase", "leg", "ground_h0",
@@ -81,7 +93,9 @@ EXPECTED_CONST = {"episode_index", "episode_name", "seed", "phase", "leg", "grou
                   "front_inner_volume", "front_soil_mass_deform",
                   # T24：常に 0 の力（関門3）、換算の ρ/s（エピソード中は一定）、一定の指令
                   "F_def_x", "F_def_y", "F_def_z", "F_con_x", "F_con_y", "F_con_z",
-                  "pile_bulk_density", "cmd_vx", "cmd_wz"}
+                  "pile_bulk_density", "cmd_vx", "cmd_wz",
+                  # T83b8：h0 を求めたときの格子の数・待った時間（エピソードの間一定）
+                  "h0_grid_n", "h0_grid_wait"}
 
 # 走行中に一定でも、値が ground_h0 と一致すれば正常な列 ( 前方の地面の高さ。刃先の前 1〜1.25 m より先は手つかずの平らな地面 ) 
 GROUND_AHEAD_PREFIX = ("ground_ahead", "ground_profile_", "ground_terrain_", "ground_vis_", "ground_ptop_")
@@ -245,7 +259,9 @@ def check_file(path, soil):
     # 3. 欠損 ( 数値の列のみ ) 
     num = df.select_dtypes(include=[np.number])
     nan_cols = {c: int(num[c].isna().sum()) for c in num.columns if num[c].isna().any()}
-    old_missing = [c for c in NEW_COLS if c not in df]                          # 旧形式 ( 列なし ) 
+    new_format = NEW_FORMAT_KEY in df
+    old_missing = [] if new_format else [c for c in NEW_COLS if c not in df]   # 旧形式 ( 列なし ) 
+    new_missing = [c for c in NEW_FORMAT_COLS if c not in df] if new_format else []
     old_all_nan = [c for c in NEW_COLS
                    if c in OLD_ALL_NAN_COLS and c in nan_cols and nan_cols[c] == len(df)]  # 旧形式 ( 全行 NaN ) 
     not_cutting = (df[CUT_N_COL] == 0) if CUT_N_COL in df else pd.Series(False, index=df.index)
@@ -269,7 +285,9 @@ def check_file(path, soil):
         detail += " / 旧形式（列なし）: " + ", ".join(old_missing)
     if old_all_nan:
         detail += " / 旧形式（全行 NaN）: " + ", ".join(old_all_nan)
-    res.append(("欠損", "OK" if not unexpected else "NG", detail))
+    if new_format:
+        detail += " / 新しい形式（T83b8）の列: " + ("そろっている" if not new_missing else "足りない " + ", ".join(new_missing))
+    res.append(("欠損", "OK" if not unexpected and not new_missing else "NG", detail))
 
     # 4. 一定の列 ( 走行中のみで判定。走行中の行がなければ判定しない ) 
     run = df[df["phase"] == "running"] if "phase" in df else df

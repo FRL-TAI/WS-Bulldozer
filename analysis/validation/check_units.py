@@ -13,7 +13,9 @@
   U2. 押土の力の向き    削っている間（val_constant_depth、val_depth_step）、F_total_x が負か。
                         左右の力 F_total_y が前後の力に比べて小さいか（車体の座標になっているか）
   U3. 深さの追従        削っている間、深さが目標深さに追従しているか（平均のずれ 1 cm 未満、95% が 2 cm 以内）
-  U4. 刃先と地面        削っている間、刃先の真下の地面の高さ ground_below が刃先の高さ edge_z とほぼ同じか
+  U4. 刃先と地面        削っている間、刃先の真下の地面の高さ ground_below が刃先の高さ edge_z とほぼ同じか。
+                        T83b8 からの記録（ground_behind・ground_below の列がない）では、隣の <名前>_terrain.npz の
+                        走り終わった後の格子で、各行の刃先の位置の高さ（削った後の溝の底）と edge_z を比べる（grid_ground）
   U5. 速度と距離        前方向の速度 v_forward の積分と、位置から求めた距離 distance が一致するか（3% 以内）。
                         速度が指令に追従しているか（参考）
   U6. 座標の整合        刃先（edge_*）が車体（x, y）の前方にあるか（同じ座標系か）。直進中に向きがずれないか
@@ -47,6 +49,37 @@ CUT = ("val_constant_depth", "val_depth_step")
 STRAIGHT = ("val_air_run", "val_constant_depth", "val_depth_step")
 
 
+END_MARGIN = 1.0           # U4（格子）：走り終わった位置の手前この距離 [m] より先の行は除く（最後の山・排土板の土が載る）
+
+
+def grid_ground(df, path):
+    """T83b8 からの記録：<名前>_terrain.npz の、走り終わった後（記録の最後）の格子で、各行の刃先の位置（edge_x・edge_y）の
+    高さを双一次補間して返す（削った後の溝の底）。走り終わった位置から END_MARGIN より先の行は NaN。npz がなければ None。
+
+    格子の elevation は粒子を含む見える表面なので、走っている間の刃先の真下・すぐ後ろは、排土板が抱える土・前の山の上面になる。
+    今までの ground_below・ground_behind（粒子を含まない地形の高さ）とは同じ点で比べられないので、走り終わった後の溝の底で比べる。"""
+    npz = os.path.splitext(path)[0] + "_terrain.npz"
+    if not os.path.exists(npz):
+        return None
+    z = np.load(npz)
+    h = z["elevation"][-1]
+    xs, ys, res = z["x"], z["y"], float(z["resolution"])
+
+    def bil(x, y):
+        r, c = (xs[0] - x) / res, (ys[0] - y) / res
+        r0, c0 = int(np.floor(r)), int(np.floor(c))
+        if r0 < 0 or c0 < 0 or r0 + 1 >= len(xs) or c0 + 1 >= len(ys):
+            return np.nan
+        fr, fc = r - r0, c - c0
+        return ((1 - fr) * (1 - fc) * h[r0, c0] + (1 - fr) * fc * h[r0, c0 + 1]
+                + fr * (1 - fc) * h[r0 + 1, c0] + fr * fc * h[r0 + 1, c0 + 1])
+
+    d_end = df["distance"].max()
+    out = np.array([bil(x, y) for x, y in zip(df["edge_x"], df["edge_y"])], float)
+    out[df["distance"].to_numpy() > d_end - END_MARGIN] = np.nan
+    return out
+
+
 def settled_mask(run):
     """走行の開始と目標深さの変化から SETTLE 秒以内の行を除く"""
     t = run["t"].to_numpy()
@@ -64,7 +97,7 @@ def fmt(x, unit="", nd=1):
     return "—" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:.{nd}f}{unit}"
 
 
-def check_episode(name, df):
+def check_episode(name, df, path=None):
     res = []   # (項目, 判定, 詳細)
     run = df[df["phase"] == "running"].reset_index(drop=True)
     if len(run) < 10:
@@ -105,6 +138,17 @@ def check_episode(name, df):
 
         # U4. 刃先と地面（削った後の地面は刃先の後ろで測る。刃先の真下は土の山の表面になるため参考）
     if is_cut and len(ok_rows) > 10:
+        if "ground_behind" not in ok_rows and path is not None:
+            g = grid_ground(ok_rows, path)
+            if g is not None:
+                gr = ok_rows.assign(groove=g).dropna(subset=["groove"])
+                gap = (gr["groove"] - gr["edge_z"]).to_numpy()
+                if len(gap):
+                    med = float(np.median(gap))
+                    res.append(("U4 刃先と削った後の溝の底（格子）", "OK" if abs(med) < EDGE_GROUND_MAX else "WARN",
+                                f"走り終わった後の格子の、各行の刃先の位置の高さ − edge_z 中央値 {med * 100:+.2f} cm、"
+                                f"5〜95% {np.percentile(gap, 5) * 100:+.1f}〜{np.percentile(gap, 95) * 100:+.1f} cm（{len(gap)} 行、"
+                                f"最後の {END_MARGIN:g} m を除く）"))
         if "ground_behind" in ok_rows:
             gap = (ok_rows["ground_behind"] - ok_rows["edge_z"]).to_numpy()
             med = float(np.median(gap))
@@ -212,7 +256,7 @@ def main():
         out("")
         out("| 項目 | 判定 | 詳細 |")
         out("| --- | --- | --- |")
-        for item, judge, detail in check_episode(name, df):
+        for item, judge, detail in check_episode(name, df, path):
             out(f"| {item} | {judge} | {detail} |")
             total[judge] += 1
         out("")

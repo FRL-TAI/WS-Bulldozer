@@ -1,61 +1,20 @@
 """
-blade_state・soil_truth が同じ sim_time でそろうたびに、その時点の全データを CSV に1行書き出す
-（2 つの突き合わせは SimInterface が行い、合わせた辞書を渡す。T83b5）
+blade_state・earthmoving_truth が同じ sim_time でそろうたびに、その時点の全データを CSV に1行書き出す
+（2 つの突き合わせは SimInterface が行い、合わせた辞書を渡す。T83b5。相手は T83b8 で debug/soil_truth から替えた）
 
-各トピックはすべて同じシミュレーションから来るので、blade_state・soil_truth(50 Hz)を基準とし、
-他のトピックはその時点の最新値を使う（ゼロ次ホールド）
+各トピックはすべて同じシミュレーションから来るので、blade_state・earthmoving_truth(50 Hz)を基準とし、
+他のトピックはその時点の最新値を使う（ゼロ次ホールド）。row_sources の関数が返す値（terrain_truth の格子から
+作った地形 3 成分など）も、その時点の最新値を足す。
 
-stop() は、エピソードの要約（episodes.jsonl に入る）として、削っている層の締固めの程度
-（state_cut_compaction_mean）の running 中の集計（CutCompactionSummary）と、AGX の版（agx_version・
-agxunity_version。Unity の episode_status から）を返す
+stop() は、エピソードの要約（episodes.jsonl に入る）として、AGX の版（agx_version・agxunity_version。Unity の
+episode_status から）を返す。締固めの集計（state_cut_compaction_mean の running 中の集計）は T83b8 で外した
+（締固めは compaction_truth に一任する。decisions/2026-12-20_debug_soil_truthをT83cの前に消しh0をterrain_truthから求める.md の 4）。
 """
 import csv
 import math
 import threading
 
 from .. import config as C
-
-
-class CutCompactionSummary:
-    """running 中の state_cut_compaction_mean（刃先の高さのボクセルの締固めの程度の、そのステップの平均）の集計。
-    NaN（削っているマスがないステップ）は数えない。
-      cut_compaction_steps        値があったステップの数
-      cut_compaction_min / _max   そのステップの平均の最小・最大
-      cut_compaction_below1_frac  1 を下回った（< 1 − TOL）ステップの割合
-      cut_compaction_first_cross_t
-          1 を初めてまたいだ時刻 [s]（記録の t。エピソードの記録の開始から）。
-          「1 を下回っている（< 1 − TOL）か」が、最初に値があったステップと変わった最初のステップの時刻。
-          地山（1.000）から 1 を下回った場合も、1 を超えていた土が 1 を下回った場合も、ここに入る。またがなければ NaN
-    """
-    TOL = 5e-4
-
-    def __init__(self):
-        self.n = 0
-        self.lo = math.inf
-        self.hi = -math.inf
-        self.below = 0
-        self.below0 = None      # 最初に値があったステップで 1 を下回っていたか
-        self.cross_t = math.nan
-
-    def add(self, v, t):
-        if not math.isfinite(v):
-            return
-        self.n += 1
-        self.lo, self.hi = min(self.lo, v), max(self.hi, v)
-        below = v < 1 - self.TOL
-        self.below += below
-        if self.below0 is None:
-            self.below0 = below
-        elif below != self.below0 and not math.isfinite(self.cross_t):
-            self.cross_t = t
-
-    def result(self):
-        nan = math.nan
-        return {"cut_compaction_steps": self.n,
-                "cut_compaction_min": self.lo if self.n else nan,
-                "cut_compaction_max": self.hi if self.n else nan,
-                "cut_compaction_below1_frac": self.below / self.n if self.n else nan,
-                "cut_compaction_first_cross_t": self.cross_t}
 
 
 class Recorder:
@@ -78,12 +37,11 @@ class Recorder:
             self.x0, self.y0 = origin_xy
             self.labels = labels
             self.meta = meta
-            self.constants = dict(constants or {})   # エピソードの間変わらない列（h0_grid など。T83b8）
+            self.constants = dict(constants or {})   # エピソードの間変わらない列（h0_grid_n・h0_grid_wait。T83b8）
             self.t0 = None
             self.prev_t = None
             self.cut_volume = 0.0
             self.rows = 0
-            self.cut_compaction = CutCompactionSummary()
             if hasattr(self.iface, "reset_pair_dropped"):
                 self.iface.reset_pair_dropped()
             self.active = True
@@ -94,17 +52,16 @@ class Recorder:
                 return {"rows": 0, **self.iface.agx_versions()}
             self.active = False
             self.file.close()
-            # blade_state・soil_truth の片方しか届かずに捨てた sim_time の数（T83b5）
+            # blade_state・earthmoving_truth の片方しか届かずに捨てた sim_time の数（T83b5）
             dropped = getattr(self.iface, "pair_dropped", 0)
             if hasattr(self.iface, "get_logger"):
                 log = self.iface.get_logger()
                 if dropped:
-                    log.warn(f"記録の間に、blade_state・soil_truth の片方しか届かなかった sim_time を {dropped} 個捨てました")
+                    log.warn(f"記録の間に、blade_state・earthmoving_truth の片方しか届かなかった sim_time を {dropped} 個捨てました")
                 else:
-                    log.info("blade_state・soil_truth の突き合わせ：捨てた sim_time 0 個")
+                    log.info("blade_state・earthmoving_truth の突き合わせ：捨てた sim_time 0 個")
             # AGX の版（T82）も要約に入れる（episodes.jsonl に agx_version・agxunity_version の列ができる）
-            return {"rows": self.rows, "path": self.path, **self.cut_compaction.result(),
-                    **self.iface.agx_versions()}
+            return {"rows": self.rows, "path": self.path, **self.iface.agx_versions()}
 
     def _on_blade(self, blade):
         if not self.active:
@@ -145,8 +102,6 @@ class Recorder:
             row["target_depth"] = self.target_depth
             row["depth_clipped"] = int(self.depth_clipped)
             row["t"] = sim_time - self.t0
-            if self.phase == "running":
-                self.cut_compaction.add(blade.get("state_cut_compaction_mean", math.nan), row["t"])
             row.update(blade)
             row.update(joints)
             row.update(pose)
@@ -157,7 +112,7 @@ class Recorder:
             row.update(cmd_vx=self.iface.cmd_vx, cmd_wz=self.iface.cmd_wz, cmd_lift=self.iface.cmd_lift)
             row.update(ground_h0=self.ground_h0, depth=depth, speed=speed, distance=distance,
                        cut_volume=self.cut_volume, slip_ratio=slip)
-            # T83b8 段1：terrain_truth の格子から作った h0_grid・地形 3 成分（今の値と並べて比べる）
+            # T83b8：h0 を求めたときの格子の数・待った時間と、terrain_truth の格子から作った地形 3 成分
             row.update(self.constants)
             for src in self.row_sources:
                 row.update(src())

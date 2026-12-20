@@ -12,6 +12,9 @@ T66：PINN の学習データのデータセットを組む（data/pinn/t66/data
   - 区切り：distance（開始位置からの走行距離）を 0.625 m で 13 区切り（0〜8.125 m）。各区切りで SEQ_COLS を平均する。
     走り出しの除外で行がない区切り（ふつうは区切り 0・1 の一部）は NaN にし、seq_count に行数を書く。
   - 地形3成分：vis_net_pos・vis_net_neg・pile_volume_vis_wide の、最後の区切り（7.5〜8.125 m）の平均。
+    T83b8 段2 からの記録では、この 3 列は bull_ope が /sim/terrain_truth の格子から作った値（列名は同じ。config.json の
+    TERRAIN3_SOURCE が "terrain_truth"）。それより前の記録（2.37・T78 など）は Unity の soil_truth の値なので、混ぜない。
+    --fee の pile_volume_vis は T83b8 段2 からの記録にはない（2.37 の記録でだけ使える）。
 1 つの点に使える記録が 2 本以上あるときは、いちばん早い記録を使う。check_t66 の判定が NG の記録は使わない（点を除く）。
 
 T67（--fee）：FEE に渡す幾何量の列を足した data/pinn/t67/dataset_fee.npz を作る（data/pinn/t66/ の中身は変えない）。
