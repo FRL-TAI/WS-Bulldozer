@@ -7,6 +7,8 @@ TOPIC_BLADE_STATE = f"{NS}/blade_state"        # BladeStatePublisher.cs（排土
 TOPIC_SOIL_TRUTH = "/sim/debug/soil_truth"     # BladeStatePublisher.cs（周りの土の値 72 個。sim_time・地面の高さ・山・締固め。T83b6 で soil_state から /sim/soil_truth、
                                                # T83b7 で今の名前に替えた。T83c の関門を /sim/earthmoving_truth で通したら Unity が送るのをやめる）
 TOPIC_EARTHMOVING_TRUTH = "/sim/earthmoving_truth"  # BladeStatePublisher.cs（推定器に効きそうなマクロな量 7 個。T83b7。bull_ope は購読しない。照合は analysis/validation/check_earthmoving_truth.py）
+# debug/soil_truth の末尾にある照合用の値。self.blade と ep*.csv には入れない（列を 156 のままにする。T83b7 段1'）
+SOIL_TRUTH_DEBUG_ONLY = ("pile_static_mass_k",)
 TOPIC_TERRAIN_TRUTH = "/sim/terrain_truth"     # TerrainFieldPublisher.cs（地形の高さの格子の真値 grid_map_msgs/GridMap。world 固定。T83b6 で /d37pxi_24/soil_state として作り、名前を替えた）
 TOPIC_JOINT_STATES = f"{NS}/joint_states"
 TOPIC_POSE = f"{NS}/global_pose"

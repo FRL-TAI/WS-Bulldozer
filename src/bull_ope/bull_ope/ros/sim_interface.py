@@ -122,7 +122,8 @@ class SimInterface(Node):
                     self._drop(pend, k)
         blade, soil = (d, o) if mine_first else (o, d)
         merged = dict(blade)
-        merged.update((k, v) for k, v in soil.items() if k != "sim_time")
+        # SOIL_TRUTH_DEBUG_ONLY（照合用に debug/soil_truth の末尾に足した値）は入れない（記録の列を変えない。T83b7）
+        merged.update((k, v) for k, v in soil.items() if k != "sim_time" and k not in C.SOIL_TRUTH_DEBUG_ONLY)
         self.blade = merged
         for cb in list(self.blade_listeners):
             cb(merged)
