@@ -307,7 +307,7 @@ T83b8 段2 より前の記録（2.37 と、2.42 の T83b8 段1 まで）は、`b
 ### 3.4 高さのグリッドの記録（*_heightgrid.csv）
 > 2026-12-21 に Unity の `HeightGridProbe`（`/sim/height_grid`）を消したので、今の記録にはない。この節は前の記録を読むための説明として残す。溝の底など地形の高さは `*_terrain.npz`（3.5）から求める（`analysis/terrain/trench.py`）。
 
-クラス属性 `RECORD_HEIGHT_GRID` が True のエピソード（`ex_heightgrid_check_pile_push`・`ex_screen_*`）では、Unity の `HeightGridProbe`（`Assets/Research/DataCollection/Scripts/Terrain/HeightGridProbe.cs`）が、粒子を含む地表の高さを格子で `/sim/height_grid` に送る（T57）。`bull_ope` の `HeightGridRecorder`（`recording/compaction_recorder.py`）がそれを受け取り、時系列データの CSV の隣に `<時系列データの名前>_heightgrid.csv` として保存する。送り方・混ざらない仕組み・閉じ方は締固めの記録（3.3）と同じ。
+消す前は、クラス属性 `RECORD_HEIGHT_GRID` が True のエピソード（`ex_heightgrid_check_pile_push`・`ex_screen_*`）で、Unity の `HeightGridProbe` が粒子を含む地表の高さを格子で `/sim/height_grid` に送り（T57）、`bull_ope` の `HeightGridRecorder`（`recording/compaction_recorder.py`）がそれを受け取って、時系列データの CSV の隣に `<時系列データの名前>_heightgrid.csv` として保存していた。どちらのスクリプトも今はない（OperaSim-AGX-TAI の `HeightGridProbe.cs` は、消す前は `Assets/Research/SoilAdaptiveControl/Scripts/Terrain/` にあった）。送り方・混ざらない仕組み・閉じ方は締固めの記録（3.3）と同じだった。以下の表と注記は、消す前の記録の形の説明である。
 
 | 項目 | 内容 |
 | --- | --- |
