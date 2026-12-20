@@ -1,5 +1,5 @@
 """
-Unity の TerrainFieldPublisher が /d37pxi_24/soil_state に送る地形の高さの格子（grid_map_msgs/GridMap）を、
+Unity の TerrainFieldPublisher が /sim/terrain_truth に送る地形の高さの格子（grid_map_msgs/GridMap）を、
 エピソードごとに <名前>_terrain.npz へ保存する（T83b6。notes decisions/2026-12-20_soil_stateを地形の場の真値の格子にする.md）
 
 記録の範囲：Recorder（ep*.csv）と同じく、記録の開始（lowering の前）から終了（raising の後）まで。
@@ -79,7 +79,7 @@ class TerrainRecorder:
             self.active = False
             n = len(self.frames)
             if n == 0:
-                print(f"注意: 地形の格子（soil_state）が 1 つも届きませんでした（{self.path} は書きません）")
+                print(f"注意: 地形の格子（terrain_truth）が 1 つも届きませんでした（{self.path} は書きません）")
                 return {f"{self.KEY}_path": None, f"{self.KEY}_frames": 0}
             info = self.info
             initial = self.initial if self.initial is not None else np.full_like(self.frames[0], np.nan)

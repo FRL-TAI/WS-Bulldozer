@@ -1,5 +1,5 @@
 """
-地形の高さの格子（/d37pxi_24/soil_state、grid_map_msgs/GridMap）を、マスごとの棒（visualization_msgs/MarkerArray）にする（T83b6）。
+地形の高さの格子（/sim/terrain_truth、grid_map_msgs/GridMap）を、マスごとの棒（visualization_msgs/MarkerArray）にする（T83b6）。
 
 棒：マスの中心に、底 z_base から elevation までの直方体を立てる。色は高さ（color_mode = "change" なら elevation − elevation_initial）。
 CUBE_LIST は 1 つのマーカーの中で大きさが同じなので、棒の高さを bin_size [m] ごとの組に分け、組ごとに 1 つの CUBE_LIST にする
@@ -44,7 +44,7 @@ def grid_layer(arr, rows, cols, outer, inner):
 class TerrainMarkers(Node):
     def __init__(self):
         super().__init__("bull_ope_viz_terrain_markers")
-        self.declare_parameter("grid_topic", "/d37pxi_24/soil_state")
+        self.declare_parameter("grid_topic", "/sim/terrain_truth")
         self.declare_parameter("marker_topic", "/bull_ope_viz/terrain_bars")
         self.declare_parameter("rate", 2.0)            # 棒を作り直す最大の頻度 [Hz]
         self.declare_parameter("bin_size", 0.005)      # 棒の高さを丸める幅 [m]

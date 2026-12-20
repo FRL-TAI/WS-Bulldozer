@@ -3,7 +3,7 @@
   ros2 launch bull_ope_viz view_terrain.launch.py              # RViz も起動する
   ros2 launch bull_ope_viz view_terrain.launch.py rviz:=false  # TF・棒だけ（RViz は別に開く）
 
-Unity が Play 中で、ROS-TCP-Endpoint が動いていること（/clock・global_pose・soil_state が届くこと）。
+Unity が Play 中で、ROS-TCP-Endpoint が動いていること（/clock・global_pose・/sim/terrain_truth が届くこと）。
 すべてのノードは use_sim_time（Unity の /clock）で動く。
 """
 import os

@@ -116,7 +116,7 @@ def main():
         if i == 0:
             ax.legend(loc="upper left", fontsize=8)
     fig.colorbar(cm.ScalarMappable(norm=norm, cmap="viridis"), ax=fig.axes, shrink=0.5, label="高さ [m]", pad=0.02)
-    fig.suptitle("地形の高さの格子が記録されていく様子（/d37pxi_24/soil_state、dirt_1・深さ 12 cm）")
+    fig.suptitle("地形の高さの格子が記録されていく様子（/sim/terrain_truth、dirt_1・深さ 12 cm）")
     fig.savefig(os.path.join(a.out, "terrain_field_3times.png"), dpi=120, bbox_inches="tight")
     plt.close(fig)
 

@@ -44,7 +44,7 @@ class SimInterface(Node):
     def __init__(self):
         super().__init__("bull_ope", parameter_overrides=[Parameter("use_sim_time", value=True)])
         self.blade  = None  # blade_state と soil_truth を同じ sim_time で合わせた最新値 {名前: 値}
-        self.terrain = None  # soil_state（地形の高さの格子、GridMap）の最新値（_on_terrain の説明。T83b6）
+        self.terrain = None  # terrain_truth（地形の高さの格子、GridMap）の最新値（_on_terrain の説明。T83b6）
         self.joints = None  # joint_states   の最新値 {"lift_joint_pos": …}
         self.pose   = None  # global_pose    の最新値 {"x": …}
         self.imu    = None  # upper_body_rot の最新値 {"imu_ax": …}（加速度だけ）
@@ -56,7 +56,7 @@ class SimInterface(Node):
         self.cmd_lift = 0.0
 
         self.blade_listeners = []   # blade_state・soil_truth が同じ sim_time でそろうたびに呼ぶ関数（記録用）
-        self.terrain_listeners = [] # soil_state（地形の高さの格子）を受信するたびに呼ぶ関数（記録用。引数は self.terrain と同じ辞書。T83b6）
+        self.terrain_listeners = [] # terrain_truth（地形の高さの格子）を受信するたびに呼ぶ関数（記録用。引数は self.terrain と同じ辞書。T83b6）
         # blade_state・soil_truth の突き合わせ（T83b5。T83b6 で soil_state から soil_truth に名前が替わった）。
         # sim_time → 値の辞書。相手を待っているものだけを置く
         self._pend_blade = {}
@@ -71,7 +71,7 @@ class SimInterface(Node):
 
         self.create_subscription(Float64MultiArray, C.TOPIC_BLADE_STATE, self._on_blade, 50)
         self.create_subscription(Float64MultiArray, C.TOPIC_SOIL_TRUTH, self._on_soil, 50)
-        self.create_subscription(GridMap, C.TOPIC_SOIL_STATE, self._on_terrain, 10)
+        self.create_subscription(GridMap, C.TOPIC_TERRAIN_TRUTH, self._on_terrain, 10)
         self.create_subscription(JointState, C.TOPIC_JOINT_STATES, self._on_joints, 50)
         self.create_subscription(Odometry, C.TOPIC_POSE, self._on_pose, 50)
         self.create_subscription(Imu, C.TOPIC_IMU, self._on_imu, 50)
@@ -155,7 +155,7 @@ class SimInterface(Node):
         return np.ascontiguousarray(m)
 
     def _on_terrain(self, msg):
-        """soil_state（地形の高さの格子、grid_map_msgs/GridMap）を受信する（T83b6）。
+        """terrain_truth（地形の高さの格子、grid_map_msgs/GridMap）を受信する（T83b6）。
 
         self.terrain = {"stamp": 物理の時刻 [s], "frame_id", "resolution", "length_x", "length_y",
                         "center_x", "center_y", "rows", "cols",
@@ -173,7 +173,7 @@ class SimInterface(Node):
             try:
                 layers[name] = self._grid_layer(arr, rows, cols, msg.outer_start_index, msg.inner_start_index)
             except ValueError as e:
-                self.get_logger().warn(f"soil_state の層 {name} を読めません: {e}", throttle_duration_sec=5.0)
+                self.get_logger().warn(f"terrain_truth の層 {name} を読めません: {e}", throttle_duration_sec=5.0)
                 return
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         d = {"stamp": t, "frame_id": msg.header.frame_id, "resolution": res,
@@ -286,11 +286,11 @@ class SimInterface(Node):
             time.sleep(0.005)
 
     def wait_ready(self, timeout=30.0):
-        """blade_state・soil_truth（の組） / soil_state（地形の格子） / joint_states / global_pose / episode_status が届き、
+        """blade_state・soil_truth（の組） / terrain_truth（地形の格子） / joint_states / global_pose / episode_status が届き、
         /sim/episode_cmd の送信が Unity 側とつながるまで待つ"""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            missing = [n for n, v in [("blade_state・soil_truth", self.blade), ("soil_state（地形の格子）", self.terrain),
+            missing = [n for n, v in [("blade_state・soil_truth", self.blade), ("terrain_truth（地形の格子）", self.terrain),
                                       ("joint_states", self.joints),
                                       ("global_pose", self.pose), ("episode_status", self.status)]
                        if v is None]

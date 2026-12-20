@@ -50,7 +50,7 @@ Visualization Manager:
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /d37pxi_24/soil_state
+        Value: /sim/terrain_truth
       Alpha: 0.8
       Show Grid Lines: true
       Height Transform: Layer

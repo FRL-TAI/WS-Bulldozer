@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-地形の高さの格子（<名前>_terrain.npz、/d37pxi_24/soil_state、T83b6）が、今までの値と合うかを確かめる。
+地形の高さの格子（<名前>_terrain.npz、/sim/terrain_truth、T83b6）が、今までの値と合うかを確かめる。
 
   1. ground_vis_025cm〜_200cm（soil_truth）：同じ sim_time の格子を、刃先の中点 ＋ d·前方（水平、yaw の向き）で双一次補間して比べる。
   2. pile_volume_vis（soil_truth）：同じ sim_time の格子で、PileVolume.VisVol と同じ範囲

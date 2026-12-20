@@ -3,7 +3,7 @@
 <package format="3">
   <name>bull_ope_viz</name>
   <version>0.0.0</version>
-  <description>OperaSim のブルドーザ（global_pose）と地形の高さの格子（/d37pxi_24/soil_state）を RViz2 で重ねて見る</description>
+  <description>OperaSim のブルドーザ（global_pose）と地形の高さの格子（/sim/terrain_truth）を RViz2 で重ねて見る</description>
   <maintainer email="s2513879@u.tsukuba.ac.jp">Taisei Yamamoto</maintainer>
   <license>Proprietary</license>
 

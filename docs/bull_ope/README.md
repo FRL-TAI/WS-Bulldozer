@@ -146,7 +146,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | --- | --- | --- | --- |
 | `/d37pxi_24/blade_state` | `std_msgs/Float64MultiArray` | 受信 | 排土板の値：力、刃先の位置、幅、角度（24 個。50 Hz、AGX の各ステップの後）。値の名前は `layout.dim[0].label` にカンマ区切りで入る |
 | `/sim/soil_truth` | `std_msgs/Float64MultiArray` | 受信 | 周りの土の値：地面の高さ、刃の前の土、山の体積、締固め（`sim_time` を含めて 72 個）。`blade_state` と同じステップで同じ `sim_time` を入れて届く。`bull_ope` の `SimInterface` が 2 つを `sim_time` で突き合わせ、合わせた辞書（分ける前の `blade_state` と同じ名前・順番）にする（T83b5 で分け、そのときは `/d37pxi_24/soil_state` という名前。T83b6 で `/sim/soil_truth` に替えた。T83b5 より前は 1 つの `blade_state` に 95 個が入っていた） |
-| `/d37pxi_24/soil_state` | `grid_map_msgs/GridMap` | 受信 | 地形の場の真値：粒子を含む見える地表の高さの格子（world 固定、マス 0.3125 m、x −15〜15 m・y 1.25〜12.8125 m の 97 × 38 マス、層 `elevation`・`elevation_initial`、10 Hz）。`SimInterface` が最新の格子を `terrain` に持ち、`*_terrain.npz` に記録する（[3.5](#35-地形の高さの格子の記録_terrainnpz)、T83b6） |
+| `/sim/terrain_truth` | `grid_map_msgs/GridMap` | 受信 | 地形の場の真値（T83b6 で `/d37pxi_24/soil_state` として作り、同じ日に名前を替えた）：粒子を含む見える地表の高さの格子（world 固定、マス 0.3125 m、x −15〜15 m・y 1.25〜12.8125 m の 97 × 38 マス、層 `elevation`・`elevation_initial`、10 Hz）。`SimInterface` が最新の格子を `terrain` に持ち、`*_terrain.npz` に記録する（[3.5](#35-地形の高さの格子の記録_terrainnpz)、T83b6） |
 | `/d37pxi_24/joint_states` | `sensor_msgs/JointState` | 受信 | 関節（lift / tilt / angle / 左右の履帯）の位置・速度・力（約 39 Hz） |
 | `/d37pxi_24/global_pose` | `nav_msgs/Odometry` | 受信 | 車体の位置・姿勢と速度（約 38 Hz）。速度（twist）は OperaSim-AGX-TAI が AGX の剛体の速度から埋め、`base_link` の FLU で送る（T83b4。それより前は 0 のままで、`bull_ope` が位置の変化から計算していた） |
 | `/d37pxi_24/upper_body_rot` | `sensor_msgs/Imu` | 受信 | 車体の IMU。加速度（`linear_acceleration`）だけを記録に使う |
@@ -311,7 +311,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 - 読み込みと形の特徴量（`peak_height`・`front_slope`・`side_spill`）の関数は `analysis/screening/heightgrid.py`。
 
 ### 3.5 地形の高さの格子の記録（*_terrain.npz）
-すべてのエピソードで、Unity の `TerrainFieldPublisher` が送る `/d37pxi_24/soil_state`（`grid_map_msgs/GridMap`）を、`bull_ope` の `TerrainRecorder`（`recording/terrain_recorder.py`）が時系列データの記録と同じ区間（lowering〜raising）で受け取り、`<時系列データの名前>_terrain.npz` に保存する（T83b6、notes の decisions/2026-12-20_soil_stateを地形の場の真値の格子にする.md）。`/sim/height_grid`（3.4）とは別の、エピソード座標系によらない world 固定の格子で、将来 LiDAR から作る地形の地図と同じ形にしてある。トピックの中身は OperaSim-AGX-TAI の `docs/ros/custom_topics.md` §2。
+すべてのエピソードで、Unity の `TerrainFieldPublisher` が送る `/sim/terrain_truth`（`grid_map_msgs/GridMap`）を、`bull_ope` の `TerrainRecorder`（`recording/terrain_recorder.py`）が時系列データの記録と同じ区間（lowering〜raising）で受け取り、`<時系列データの名前>_terrain.npz` に保存する（T83b6、notes の decisions/2026-12-20_soil_stateを地形の場の真値の格子にする.md）。`/sim/height_grid`（3.4）とは別の、エピソード座標系によらない world 固定の格子で、将来 LiDAR から作る地形の地図と同じ形にしてある。トピックの中身は OperaSim-AGX-TAI の `docs/ros/custom_topics.md` §2。
 
 | キー | 形・型 | 内容 |
 | --- | --- | --- |
@@ -328,7 +328,8 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 - `episodes.jsonl` には `terrain_path`・`terrain_frames`・`terrain_initial_changed` が入り、`config.json` には `TERRAIN_RECORD_PERIOD` が残る。
 - 点検は `analysis/validation/check_terrain.py <run のフォルダ>`（形、時刻の間隔、NaN、`elevation_initial` の変化、時系列データの時刻を覆うか）。
 - 今までの値との一致は `analysis/terrain/check_terrain_match.py`、図は `analysis/terrain/plot_terrain_field.py`（T83b6 で `ground_vis_*` との差は中央値 0.004 mm・95% 点 3.4 mm）。
-- `soil_state` が届かないと `SimInterface` の起動時の待ち合わせで止まる（T83b6 より前の Unity では収集できない）。
+- `terrain_truth` が届かないと `SimInterface` の起動時の待ち合わせで止まる（T83b6 より前の Unity では収集できない）。
+- 名前を `/sim/` の下にしたのは、シミュレーションの真値で実機では出ないため。将来 LiDAR から作る地形の地図は、機体の名前空間（例：`/d37pxi_24/elevation_map`）の別のトピックにし、`bull_ope` 側で入力を切り替える（notes の decisions/2026-12-20_地形の格子のトピック名をsim_terrain_truthにする.md）。
 
 **RViz で見る（`bull_ope_viz`）**
 

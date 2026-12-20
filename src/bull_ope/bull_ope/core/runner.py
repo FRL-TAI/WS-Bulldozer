@@ -192,7 +192,7 @@ class EpisodeRunner:
         # 3. 記録開始
         if csv_path:
             self.recorder.start(csv_path, h0, (x0, y0), labels, meta)
-            # 地形の高さの格子（soil_state、T83b6）を同じ範囲で <名前>_terrain.npz に記録する
+            # 地形の高さの格子（/sim/terrain_truth、T83b6）を同じ範囲で <名前>_terrain.npz に記録する
             self.terrain.start(os.path.splitext(csv_path)[0] + "_terrain.npz",
                                phase_fn=lambda: self.recorder.phase)
             # 締固めの記録は、Unity の CompactionProbe が phase "lowering" から送り始める。
