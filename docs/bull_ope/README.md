@@ -5,7 +5,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | パッケージ名 | `bull_ope`（ROS2 Python パッケージ、ament_python） |
-| 対象 | OperaSim-AGX のブルドーザ `d37pxi_24`（Unity のシーン `DataCollectionScene`） |
+| 対象 | OperaSim-AGX のブルドーザ `d37pxi_24`（Unity のシーン `FlatTerrainScene`） |
 | 対になる Unity 側 | `OperaSim-AGX-TAI` リポジトリの `BladeStatePublisher`、`SimEpisodeManager`、`SceneReloader`、`EpisodeStatusOverlay` |
 | 動作確認した環境 | Unity 2022.3.16f1、AGX Dynamics 2.37.3.0（AGXUnity 5.0.1）、ROS2 Humble（Dev Container「ROS2-Humble-Env for OperaSim」） |
 
@@ -94,7 +94,7 @@ docs/bull_ope/              このドキュメント
 **事前の準備**
 
 1. ROS-TCP-Endpoint を起動する（`ros2 run ros_tcp_endpoint default_server_endpoint`）。
-2. Unity で `DataCollectionScene` を開いて Play し、画面右下に「データ収集」の枠が出ることを確かめる。
+2. Unity で `FlatTerrainScene` を開いて Play し、画面右下に「データ収集」の枠が出ることを確かめる。
 3. PC のスリープを切る。Unity のウィンドウを最小化しない。
 
 **実行**

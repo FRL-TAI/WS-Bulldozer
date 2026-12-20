@@ -17,7 +17,7 @@ source install/setup.bash
 ```
 
 1. ROS-TCP-Endpoint を起動する（`ros2 run ros_tcp_endpoint default_server_endpoint`）。
-2. Unity で `DataCollectionScene` を開いて Play する。
+2. Unity で `FlatTerrainScene` を開いて Play する。
 3. 次のトピックが届いていることを確かめる（届いていなければ、スクリプトが「受信待ち」と表示して待ち続ける）。
 
     ```
