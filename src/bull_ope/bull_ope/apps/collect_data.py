@@ -11,7 +11,8 @@
   episodes.csv     同じ内容の表（全エピソード終了時に作成）
   ep0000_<名前>.csv  1行 = 1時刻（50 Hz）の時系列データ
 
-Unity とのつながりの時間切れ（ConnectionTimeout：読み込み直し・setup の応答・トピックの受信・シミュレーション時刻の停止）では、
+Unity とのつながりの時間切れ（ConnectionTimeout：読み込み直し・setup の応答・トピックの受信・シミュレーション時刻の停止）と、
+setup の後のシーンの読み込み直し（SceneReloaded：boot_id の変化。Unity の RosConnectionWatchdog の 2 段目など）では、
 すぐには止めない（E3。notes decisions/2026-12-21_Endpointとrequest_idの直し方.md）。/sim/episode_status がまた届く
 （つなぎ直しが済む）のを見て、届いたらすぐにそのエピソードを 1 回だけやり直す。C.RESUME_TIMEOUT [s] たっても届かなければ、
 今までどおり失敗として数える。やり直した回数（retries）と届くまでの時間（resume_wait_s）を episodes.jsonl に書く。
@@ -160,7 +161,7 @@ def main():
                 except ConnectionTimeout as e:
                     if attempt == 0:
                         t_fail = time.monotonic()
-                        log.warn(f"つながりの時間切れ: {e}。/sim/episode_status がまた届くのを待ちます（上限 {C.RESUME_TIMEOUT:g} s）")
+                        log.warn(f"つながりの時間切れ（{type(e).__name__}）: {e}。/sim/episode_status がまた届くのを待ちます（上限 {C.RESUME_TIMEOUT:g} s）")
                         iface.stop_all()
                         waited = iface.wait_status_resumed(t_fail, C.RESUME_TIMEOUT)
                         resumes.append((i, waited))

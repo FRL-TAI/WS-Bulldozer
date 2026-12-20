@@ -9,12 +9,17 @@
   ros2 run bull_ope test_episode dataset_flat_cut --no-record
 
 記録した場合は <OUT_DIR>/test/（既定は <DATA_DIR>/agx242/test/）に CSV を保存し、終了後に列ごとの統計（欠損・定数列など）を表示する。
+
+Unity とのつながりの時間切れ（ConnectionTimeout）や、setup の後のシーンの読み込み直し（SceneReloaded。Unity の
+RosConnectionWatchdog の 2 段目など）では、collect_data の E3 と同じく、/sim/episode_status がまた届くのを見てから
+1 回だけやり直す（同じ CSV に書き直す）。2 回目も失敗したら、例外のまま終わる（T83b9）。
 """
 import argparse
 import csv
 import math
 import os
 import threading
+import time
 from datetime import datetime
 
 import numpy as np
@@ -122,7 +127,7 @@ def main():
 
     # T83a4：Ctrl-C・SIGTERM でも停止の指令を送ってから終わる（ros/shutdown.py）
     init_without_signal_handlers()
-    from ..ros.sim_interface import SimInterface
+    from ..ros.sim_interface import ConnectionTimeout, SimInterface
     iface = SimInterface()
     ex = MultiThreadedExecutor()
     ex.add_node(iface)
@@ -166,7 +171,21 @@ def main():
                       f"depth={obs.depth * 100:5.1f}cm (目標 {cmd.depth * 100 if cmd.depth else float('nan'):5.1f})  "
                       f"Fx={b.get('F_total_x', math.nan) / 1000:7.2f}kN  Fz={b.get('F_total_z', math.nan) / 1000:7.2f}kN")
 
-        summary = EpisodeRunner(iface).run(ep, 0, 1, csv_path=csv_path, on_tick=on_tick)
+        for attempt in (0, 1):   # E3 と同じ：つながりの時間切れ・シーンの読み込み直しのときだけ、1 回だけやり直す
+            try:
+                summary = EpisodeRunner(iface).run(ep, 0, 1, csv_path=csv_path, on_tick=on_tick)
+                break
+            except ConnectionTimeout as e:
+                if attempt == 1:
+                    raise
+                t_fail = time.monotonic()
+                print(f"\n{type(e).__name__}: {e}\n/sim/episode_status がまた届くのを待ちます（上限 {C.RESUME_TIMEOUT:g} s）")
+                iface.stop_all()
+                waited = iface.wait_status_resumed(t_fail, C.RESUME_TIMEOUT)
+                if waited is None:
+                    raise
+                print(f"episode_status が {waited:.1f} s で届きました。このエピソードをやり直します（記録は同じファイルに書き直す）\n")
+                last["t"] = -1.0
         print(f"\n結果: {summary}")
         if csv_path:
             inspect_csv(csv_path)

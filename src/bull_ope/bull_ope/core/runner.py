@@ -103,6 +103,8 @@ class EpisodeRunner:
 
     def _sleep(self, stop_on_depth=True):
         """制御周期だけ待つ。そのたびに、機体が危険な状態でないかを確かめる"""
+        # シーンが読み込み直されていたら、安全の点検（開始位置からのずれなど）より先に SceneReloaded にする
+        self.iface.check_scene()
         self._check_safety(stop_on_depth)
         self.iface.sleep_sim(C.CONTROL_PERIOD)
 

@@ -48,6 +48,15 @@ class ConnectionTimeout(TimeoutError):
     """
 
 
+class SceneReloaded(ConnectionTimeout):
+    """setup の後に Unity のシーンが読み込み直された（episode_status の boot_id が変わった）。
+
+    Unity の RosConnectionWatchdog（U1）は、接続を作り直せないときシーンを読み込み直す。走行の途中で起きると、
+    機体は開始位置に戻り、土質・地形の設定も消えるので、そのエピソードの記録は使えない。
+    ConnectionTimeout の子なので、collect_data は E3 と同じく 1 回だけやり直す（T83b9 の確かめ）。
+    """
+
+
 class SimInterface(Node):
     def __init__(self):
         super().__init__("bull_ope", parameter_overrides=[Parameter("use_sim_time", value=True)])
@@ -60,6 +69,7 @@ class SimInterface(Node):
         self.status = None  # episode_status の最新値（dict）
         self.status_t = None  # episode_status を最後に受け取った時刻（time.monotonic()）
         self.run_name = None  # 実行の名前（setup の指令に入れ、Unity が Editor.log の setup の行に書く。R3）
+        self.episode_boot_id = None   # setup が通ったときの boot_id（これが変わったらシーンが読み込み直された）
         self.setup_ids = []   # 送った setup の request_id（送った順。エピソードごとに使った番号を記録に残すため）
 
         self.cmd_vx = 0.0
@@ -281,9 +291,11 @@ class SimInterface(Node):
     def sleep_sim(self, sec):
         """シミュレーション時刻で sec [s] 待つ。時刻が実時間で C.SIM_STALL_TIMEOUT [s] 進まなければ ConnectionTimeout
         （T83b9：Unity とのつながりが切れると /clock が止まり、上限なしに待ち続けていた）"""
+        self.check_scene()
         t0 = last = self.now()
         last_change = time.monotonic()
         while True:
+            self.check_scene()
             t = self.now()
             if t - t0 >= sec:
                 return
@@ -292,6 +304,15 @@ class SimInterface(Node):
             elif time.monotonic() - last_change > C.SIM_STALL_TIMEOUT:
                 raise ConnectionTimeout(f"シミュレーション時刻が {C.SIM_STALL_TIMEOUT:g} s（実時間）進みません（Unity とのつながりを確認）")
             time.sleep(0.005)
+
+    def check_scene(self):
+        """setup の後に boot_id が変わっていたら SceneReloaded（読み込み直しの指令を送ってから setup までは見ない）"""
+        if self.episode_boot_id is None:
+            return
+        now = (self.status or {}).get("boot_id")
+        if now is not None and now != self.episode_boot_id:
+            old, self.episode_boot_id = self.episode_boot_id, None
+            raise SceneReloaded(f"Unity のシーンが読み込み直されました（boot_id {old} → {now}）。このエピソードの記録は使えません")
 
     def wait_status_resumed(self, since, timeout):
         """time.monotonic() で since より後に /sim/episode_status が届くのを待つ（E3）。
@@ -393,6 +414,7 @@ class SimInterface(Node):
             if st and st.get("request_id") == rid:
                 if st.get("error"):
                     raise RuntimeError(f"Unity でエラー: {st['error']}")
+                self.episode_boot_id = st.get("boot_id")
                 return st
             time.sleep(0.05)
         raise ConnectionTimeout("Unity から設定完了の応答がありません（SimEpisodeManager を確認）")
@@ -404,6 +426,7 @@ class SimInterface(Node):
         boot_id が変わったことで「新しいシーンが立ち上がった」と判断する。
         """
         timeout = C.RELOAD_TIMEOUT if timeout is None else timeout
+        self.episode_boot_id = None   # ここからは boot_id が変わるのが正しい
         old = (self.status or {}).get("boot_id")
         if old is None:
             raise RuntimeError("episode_status に boot_id がありません（Unity の SimEpisodeManager を更新してください）")
