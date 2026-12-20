@@ -145,7 +145,8 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | トピック | 型 | 向き | 内容 |
 | --- | --- | --- | --- |
 | `/d37pxi_24/blade_state` | `std_msgs/Float64MultiArray` | 受信 | 排土板の値：力、刃先の位置、幅、角度（24 個。50 Hz、AGX の各ステップの後）。値の名前は `layout.dim[0].label` にカンマ区切りで入る |
-| `/sim/soil_truth` | `std_msgs/Float64MultiArray` | 受信 | 周りの土の値：地面の高さ、刃の前の土、山の体積、締固め（`sim_time` を含めて 72 個）。`blade_state` と同じステップで同じ `sim_time` を入れて届く。`bull_ope` の `SimInterface` が 2 つを `sim_time` で突き合わせ、合わせた辞書（分ける前の `blade_state` と同じ名前・順番）にする（T83b5 で分け、そのときは `/d37pxi_24/soil_state` という名前。T83b6 で `/sim/soil_truth` に替えた。T83b5 より前は 1 つの `blade_state` に 95 個が入っていた） |
+| `/sim/debug/soil_truth` | `std_msgs/Float64MultiArray` | 受信 | 周りの土の値：地面の高さ、刃の前の土、山の体積、締固め（`sim_time` を含めて 72 個）と、照合用の `pile_static_mass_k`（末尾の 1 個）。`blade_state` と同じステップで同じ `sim_time` を入れて届く。`bull_ope` の `SimInterface` が 2 つを `sim_time` で突き合わせ、合わせた辞書（分ける前の `blade_state` と同じ名前・順番）にする。`pile_static_mass_k` は `config.SOIL_TRUTH_DEBUG_ONLY` に入れてあり、辞書と ep*.csv には入れない（ep*.csv は 156 列のまま）。T83b5 で分け、そのときは `/d37pxi_24/soil_state` という名前。T83b6 で `/sim/soil_truth`、T83b7 で今の名前に替えた。T83b5 より前は 1 つの `blade_state` に 95 個が入っていた。関門（T83c）を新しい値で通したら Unity は送るのをやめる（そのときに記録の作り方を決め直す） |
+| `/sim/earthmoving_truth` | `std_msgs/Float64MultiArray` | （受信しない） | 土工のマクロな状態の真値（7 個：`sim_time`・`wedge_mass`・`front_flow_mass`・`inner_fill_ratio`・`pile_static_mass`・`pile_flow_mass`・`cut_volume_step`。T83b7）。`bull_ope` は購読せず、記録にも入れない。`pile_static_mass` 以外は `debug/soil_truth` の値を名前を替えたもの。照合は `analysis/validation/check_earthmoving_truth.py`（下の使い方）。中身の定義は OperaSim-AGX-TAI の `docs/ros/custom_topics.md` §3 |
 | `/sim/terrain_truth` | `grid_map_msgs/GridMap` | 受信 | 地形の場の真値（T83b6 で `/d37pxi_24/soil_state` として作り、同じ日に名前を替えた）：粒子を含む見える地表の高さの格子（world 固定、マス 0.3125 m、x −15〜15 m・y 1.25〜12.8125 m の 97 × 38 マス、層 `elevation`・`elevation_initial`、10 Hz）。`SimInterface` が最新の格子を `terrain` に持ち、`*_terrain.npz` に記録する（[3.5](#35-地形の高さの格子の記録_terrainnpz)、T83b6） |
 | `/d37pxi_24/joint_states` | `sensor_msgs/JointState` | 受信 | 関節（lift / tilt / angle / 左右の履帯）の位置・速度・力（約 39 Hz） |
 | `/d37pxi_24/global_pose` | `nav_msgs/Odometry` | 受信 | 車体の位置・姿勢と速度（約 38 Hz）。速度（twist）は OperaSim-AGX-TAI が AGX の剛体の速度から埋め、`base_link` の FLU で送る（T83b4。それより前は 0 のままで、`bull_ope` が位置の変化から計算していた） |
@@ -194,8 +195,20 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 
 `cohesion`〜`youngs_modulus` は AGX 本体から読み戻した値で、学習データのラベルになる。詳細は Unity 側の `docs/feature/SimEpisodeManager.md`。
 
+**`/sim/earthmoving_truth` の照合**（`analysis/validation/check_earthmoving_truth.py`、T83b7）
+
+`earthmoving_truth`・`debug/soil_truth`・`blade_state` を `sim_time` で突き合わせ、`pile_static_mass` 以外の 5 つが旧名の値（`front_soil_mass`・`front_dynamic_mass`・`front_dead_load_fraction`・`pile_mass_particle`・`excavated_volume_step`）と一致するかを数える。あわせて、`pile_static_mass` を前の式（`pile_static_mass_k`）・`pile_vol_terrain` × ρ/s と比べ、`cut_volume_step` の足し上げを刃先の深さ × 幅 × 進んだ距離と比べる。コマンドはコンテナの中で打つ。
+
+```
+cd /workspaces/ws-bulldozer
+# 1. 記録（test_episode・collect_data の裏で動かす。実時間で --duration 秒、または Ctrl-C で終わる）
+python3 analysis/validation/check_earthmoving_truth.py record --out <csv> --duration 300
+# 2. 集計（記録した csv と、同じ実行の ep*.csv を合わせる。照合が一致しなければ終了コード 1）
+python3 analysis/validation/check_earthmoving_truth.py summary --rec <csv> --ep <ep*.csv> --out <summary.md>
+```
+
 ### 3.2 収集データ（時系列データ ep*.csv の列）
-`/d37pxi_24/blade_state`・`/sim/soil_truth` が同じ `sim_time` でそろうたび（シミュレーション時刻で 20 ms ごと）に1行を書く（片方しか届かなかった `sim_time` は捨て、記録の終わりにその数をログに出す。0 でなければ WARN）。ほかのトピックの値は、その時点で届いている最新の値を使う。記録するのは「排土板を下げる → 走る → 上げる」の間で、学習には `phase == "running"` の行を使う。全 118 列。
+`/d37pxi_24/blade_state`・`/sim/debug/soil_truth` が同じ `sim_time` でそろうたび（シミュレーション時刻で 20 ms ごと）に1行を書く（片方しか届かなかった `sim_time` は捨て、記録の終わりにその数をログに出す。0 でなければ WARN）。ほかのトピックの値は、その時点で届いている最新の値を使う。記録するのは「排土板を下げる → 走る → 上げる」の間で、学習には `phase == "running"` の行を使う。全 118 列。
 
 **座標系：** 力・トルク（`F_*`、`T_*`）は車体（`base_link`）に固定した座標で、x：前方、y：左方、z：上方。4つの力の内訳はいずれも「排土板が土から受ける力」の向き（押土中は `F_total_x` が負、`F_total_z` も負＝下向き）。位置と地面の高さはワールド座標（高さは Unity のワールド y と同じ）。
 
@@ -212,11 +225,11 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | | `T_pen_x/y/z` | 貫入抵抗のトルク [N·m]（参考値。ほぼ 0） |
 | 排土板の形（blade_state） | `edge_x/y/z` | 刃先の中点の位置 [m]。`edge_z` が刃先の高さ |
 | | `blade_width`、`blade_alpha_deg` | 排土板の幅（2.96 m）、排土板の角度 [deg]（刃先から上端へのベクトルと、後ろ向きの水平のなす角。下げると約 71°） |
-| 地面の高さ（soil_truth） | `ground_below` | 刃先の真下の地面の高さ [m]。削っている間は、まだ切り取られていない土と土の山の表面になる（削った後の地面ではない） |
+| 地面の高さ（debug/soil_truth） | `ground_below` | 刃先の真下の地面の高さ [m]。削っている間は、まだ切り取られていない土と土の山の表面になる（削った後の地面ではない） |
 | | `ground_behind` | 刃先から 0.3 m 後ろの地面の高さ [m]。削った後の地面（刃先の高さとほぼ同じ） |
 | | `ground_ahead`、`ground_profile_025cm`〜`200cm` | 刃先から 0.5 m 前方、および 25 cm ごとに 8 点の前方の地形の高さ [m]（Unity の TerrainData。粒子を含まず、1ステップ遅れる）。`ground_ahead` は `ground_profile_050cm` と同じ値。平らな地面では刃先の前 1.0〜1.25 m より先が `ground_h0` のまま一定になるのは正常 |
 | | `ground_terrain_*`、`ground_vis_*`、`ground_ptop_*`（025cm〜200cm） | 同じ 8 点の、AGX から直接読んだ地形の高さ、粒子を含む高さ（地形の経路・模擬 LiDAR に使う）、確かめ用の粒子の上端 [m]（T23。中身と注意は output_data.md の「前方の地面の高さの列」。足す前の記録にはない） |
-| 土の状態（soil_truth） | `state_compaction_mean/std/n` | 刃先の前 1 m・排土板の幅の範囲の、地表の締固めの程度の平均・標準偏差・マスの数 |
+| 土の状態（debug/soil_truth） | `state_compaction_mean/std/n` | 刃先の前 1 m・排土板の幅の範囲の、地表の締固めの程度の平均・標準偏差・マスの数 |
 | | `front_soil_mass`、`front_soil_mass_deform`、`front_dynamic_mass`、`front_inner_volume`、`front_dead_load_fraction`、`excavated_volume_step` | 排土板の前の土塊・動く土の質量 [kg]、inner shape の体積と埋まっている割合、直前のステップの掘削体積 [m³]（AGX の API。中身と注意は output_data.md の「排土板の前の土の質量・掘削体積の列」。足す前の記録では NaN） |
 | | `pile_*`、`dyn_*`、`bal_*` | 土の山の体積 V_pile（地形の高さ ＋ 粒子 ÷ (ρ/s)）とその内訳・感度用の範囲、地形全体の動く土、収支の確認用の窓の体積（T15。中身は output_data.md の「土の山の体積の列」） |
 | 関節（joint_states） | `lift_joint_pos/vel/effort` など | 排土板の上げ下げ・チルト・アングル、左右の履帯の位置・速度・力。履帯の力は N·m（起動輪の半径 約 0.352 m で割ると駆動力 [N]）。`lift_joint_effort` は上下の力 `F_total_z` と相関 0.98 |
@@ -238,7 +251,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 
 | 注意 | 内容 |
 | --- | --- |
-| 値の時刻のずれ | `blade_state`・`soil_truth` の値に対し、`joint_states` は 20 ms、`global_pose` はふつう 20 ms（最大 100 ms）、計算した速度は約 60 ms 遅れる。同じ値が最大 5〜6 行続くことがある（関門2・4） |
+| 値の時刻のずれ | `blade_state`・`debug/soil_truth` の値に対し、`joint_states` は 20 ms、`global_pose` はふつう 20 ms（最大 100 ms）、計算した速度は約 60 ms 遅れる。同じ値が最大 5〜6 行続くことがある（関門2・4） |
 | 地形のマスによる揺れ | 地形は 0.3125 m のマスでできていて、刃先が1マス進むごとに力・深さが揺れる（0.5 m/s で周期 約 0.6 秒）（関門3） |
 | 深さの揺れ | 平均では目標どおりだが、速いほど揺れが大きい（95% の幅：0.5 m/s で約 2 cm、0.75 m/s で最大 7 cm）。学習には実際の `depth` を使う（関門3・7） |
 | 力の頭打ち | 前後の力は削った土の量に比例して増え（傾き ≒ ρ g tanφ）、約 1.5〜2 m³ 以上で頭打ちになる（関門5） |
@@ -297,7 +310,7 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 
 | 列 | 内容 |
 | --- | --- |
-| `sim_time` | 記録した時刻 [s]。AGX の時刻（`getTimeStamp`。締固めの記録と同じ）で、時系列データの `sim_time`（blade_state・soil_truth）とは基準が違う（下の「時刻の合わせ方」） |
+| `sim_time` | 記録した時刻 [s]。AGX の時刻（`getTimeStamp`。締固めの記録と同じ）で、時系列データの `sim_time`（blade_state・debug/soil_truth）とは基準が違う（下の「時刻の合わせ方」） |
 | `phase` | そのときの進行状況（`lowering`・`running`・`raising`・`done`） |
 | `edge_x`、`edge_y` | その時点の刃先の中点の位置 [m]（上の座標） |
 | `x`、`y` | 格子の点の位置 [m]（上の座標） |
