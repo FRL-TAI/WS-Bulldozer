@@ -6,8 +6,8 @@
   cd /workspaces/ws-bulldozer
   python3 analysis/validation/check_timing.py <collect_data の出力フォルダ、または CSV> [...] [--report 結果.md]
 
-記録は blade_state の到着ごと（シミュレーション時刻で 20 ms ごと）に1行で、他のトピックはその時点の最新値。
-blade_state の値（力・刃先・地面）は同じステップの値なので、ずれはない。ここでは次を測る。
+記録は blade_state・soil_state が同じ sim_time でそろうごと（シミュレーション時刻で 20 ms ごと）に1行で、
+他のトピックはその時点の最新値。blade_state・soil_state の値（力・刃先・地面）は同じステップの値なので、ずれはない。ここでは次を測る。
 
   T1. global_pose の遅れ        sim_time − pose_stamp（位置が何 ms 前の値か）
   T2. 届く間隔                  global_pose・joint_states の値が変わる間隔（実際の更新の周期）

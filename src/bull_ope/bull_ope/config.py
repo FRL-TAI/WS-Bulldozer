@@ -3,7 +3,8 @@ import os
 
 # ---------------- トピック ----------------
 NS = "/d37pxi_24"
-TOPIC_BLADE_STATE = f"{NS}/blade_state"        # BladeStatePublisher.cs
+TOPIC_BLADE_STATE = f"{NS}/blade_state"        # BladeStatePublisher.cs（排土板の値。sim_time・力・刃先・幅・角度）
+TOPIC_SOIL_STATE = f"{NS}/soil_state"          # BladeStatePublisher.cs（周りの土の値。sim_time・地面の高さ・山・締固め）
 TOPIC_JOINT_STATES = f"{NS}/joint_states"
 TOPIC_POSE = f"{NS}/global_pose"
 TOPIC_IMU = f"{NS}/upper_body_rot"           # ImuPublisher.cs（加速度だけ記録する）

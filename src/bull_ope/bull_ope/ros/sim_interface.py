@@ -4,6 +4,7 @@
 
 import json
 import math
+import threading
 import time
 
 from com3_msgs.msg import FluidPressureArray, JointCmd
@@ -39,7 +40,7 @@ def quat_rotate(q, v):
 class SimInterface(Node):
     def __init__(self):
         super().__init__("bull_ope", parameter_overrides=[Parameter("use_sim_time", value=True)])
-        self.blade  = None  # blade_state    の最新値 {名前: 値}
+        self.blade  = None  # blade_state と soil_state を同じ sim_time で合わせた最新値 {名前: 値}
         self.joints = None  # joint_states   の最新値 {"lift_joint_pos": …}
         self.pose   = None  # global_pose    の最新値 {"x": …}
         self.imu    = None  # upper_body_rot の最新値 {"imu_ax": …}（加速度だけ）
@@ -50,7 +51,12 @@ class SimInterface(Node):
         self.cmd_wz = 0.0
         self.cmd_lift = 0.0
 
-        self.blade_listeners = []   # blade_state を受信するたびに呼ぶ関数（記録用）
+        self.blade_listeners = []   # blade_state・soil_state が同じ sim_time でそろうたびに呼ぶ関数（記録用）
+        # blade_state・soil_state の突き合わせ（T83b5）。sim_time → 値の辞書。相手を待っているものだけを置く
+        self._pend_blade = {}
+        self._pend_soil = {}
+        self._pair_lock = threading.Lock()
+        self.pair_dropped = 0       # 相手が届かずに捨てた sim_time の数（reset_pair_dropped で 0 に戻す）
         self.probe_listeners = []   # compaction_probe を受信するたびに呼ぶ関数（記録用。引数は JSON の文字列）
         self.grid_listeners = []    # height_grid を受信するたびに呼ぶ関数（記録用。引数は JSON の文字列。T57）
         self._twist_zero_since = None   # 走行の指令が 0 でないのに twist がすべて 0 になり始めた時刻（古い Unity の検出）
@@ -58,6 +64,7 @@ class SimInterface(Node):
         self._request_id = int(time.time()) % 100000
 
         self.create_subscription(Float64MultiArray, C.TOPIC_BLADE_STATE, self._on_blade, 50)
+        self.create_subscription(Float64MultiArray, C.TOPIC_SOIL_STATE, self._on_soil, 50)
         self.create_subscription(JointState, C.TOPIC_JOINT_STATES, self._on_joints, 50)
         self.create_subscription(Odometry, C.TOPIC_POSE, self._on_pose, 50)
         self.create_subscription(Imu, C.TOPIC_IMU, self._on_imu, 50)
@@ -70,15 +77,58 @@ class SimInterface(Node):
         self.pub_episode = self.create_publisher(String, C.TOPIC_EPISODE_CMD, 10)
 
     # ----- 受信 -----
-    def _on_blade(self, msg):
+    @staticmethod
+    def _named(msg):
         if msg.layout.dim and msg.layout.dim[0].label:
             names = msg.layout.dim[0].label.split(",")
         else:
             names = [f"v{i}" for i in range(len(msg.data))]
-        d = dict(zip(names, msg.data))
-        self.blade = d
+        return dict(zip(names, msg.data))
+
+    def _on_blade(self, msg):
+        self._pair(self._named(msg), self._pend_blade, self._pend_soil, mine_first=True)
+
+    def _on_soil(self, msg):
+        self._pair(self._named(msg), self._pend_soil, self._pend_blade, mine_first=False)
+
+    def _pair(self, d, mine, other, mine_first):
+        """blade_state・soil_state を sim_time で突き合わせる（T83b5）。
+
+        Unity は 2 つを同じステップで同じ sim_time を入れて送る。相手がそろったら、
+        blade_state の値 → soil_state の値（sim_time を除く）の順に合わせた辞書を self.blade に入れ、
+        blade_listeners を呼ぶ。合わせた名前と順番は、分ける前の blade_state と同じ（記録の列は変わらない）。
+        そろった sim_time より前で相手を待っているものは、もう相手が来ないとみなして捨て、pair_dropped に数える。
+        """
+        t = d.get("sim_time")
+        if t is None:
+            self.get_logger().warn("blade_state・soil_state に sim_time がありません", throttle_duration_sec=5.0)
+            return
+        with self._pair_lock:
+            o = other.pop(t, None)
+            if o is None:
+                mine[t] = d
+                if len(mine) > 50:   # 相手が来ないまま溜まり続けないようにする
+                    self._drop(mine, min(mine))
+                return
+            for pend in (mine, other):
+                for k in [k for k in pend if k < t]:
+                    self._drop(pend, k)
+        blade, soil = (d, o) if mine_first else (o, d)
+        merged = dict(blade)
+        merged.update((k, v) for k, v in soil.items() if k != "sim_time")
+        self.blade = merged
         for cb in list(self.blade_listeners):
-            cb(d)
+            cb(merged)
+
+    def _drop(self, pend, t):
+        del pend[t]
+        self.pair_dropped += 1
+        self.get_logger().warn(f"blade_state・soil_state の片方しか届かなかった sim_time {t:.3f} を捨てました"
+                               f"（このエピソードで {self.pair_dropped} 個目）", throttle_duration_sec=1.0)
+
+    def reset_pair_dropped(self):
+        """捨てた sim_time の数を 0 に戻す（記録の始めに呼ぶ）"""
+        self.pair_dropped = 0
 
     def _on_joints(self, msg):
         d = {}
@@ -180,11 +230,11 @@ class SimInterface(Node):
             time.sleep(0.005)
 
     def wait_ready(self, timeout=30.0):
-        """blade_state / joint_states / global_pose / episode_status が届き、
+        """blade_state・soil_state（の組） / joint_states / global_pose / episode_status が届き、
         /sim/episode_cmd の送信が Unity 側とつながるまで待つ"""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            missing = [n for n, v in [("blade_state", self.blade), ("joint_states", self.joints),
+            missing = [n for n, v in [("blade_state・soil_state", self.blade), ("joint_states", self.joints),
                                       ("global_pose", self.pose), ("episode_status", self.status)]
                        if v is None]
             # 送信者が相手とつながる前に送ったメッセージは捨てられる（新しいプロセスの最初の reload が届かない）。
@@ -293,6 +343,9 @@ class SimInterface(Node):
 
         # 古いシーンの値を捨て、新しいシーンの値がそろうまで待つ
         self.blade = self.joints = self.pose = self.imu = self.main_pressure = None
+        with self._pair_lock:
+            self._pend_blade.clear()
+            self._pend_soil.clear()
         self._twist_zero_since = None
         self.cmd_vx = self.cmd_wz = self.cmd_lift = 0.0
         self.wait_ready(timeout=max(1.0, deadline - time.monotonic()))
