@@ -10,6 +10,14 @@
   episodes.jsonl   エピソードごとの条件・土質・結果（1エピソード終わるごとに追記）
   episodes.csv     同じ内容の表（全エピソード終了時に作成）
   ep0000_<名前>.csv  1行 = 1時刻（50 Hz）の時系列データ
+
+Unity とのつながりの時間切れ（ConnectionTimeout：読み込み直し・setup の応答・トピックの受信・シミュレーション時刻の停止）では、
+すぐには止めない（E3。notes decisions/2026-12-21_Endpointとrequest_idの直し方.md）。/sim/episode_status がまた届く
+（つなぎ直しが済む）のを見て、届いたらすぐにそのエピソードを 1 回だけやり直す。C.RESUME_TIMEOUT [s] たっても届かなければ、
+今までどおり失敗として数える。やり直した回数（retries）と届くまでの時間（resume_wait_s）を episodes.jsonl に書く。
+
+setup の指令に実行の名前（出力のフォルダ名）を入れる。Unity は Editor.log の setup の行に run=<名前> を書き、
+check_watchdog.py は (run, request_id) でエピソードと突き合わせる（R3）。
 """
 import argparse
 import csv
@@ -118,8 +126,9 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, _interrupt)
     signal.signal(signal.SIGINT, signal.default_int_handler)
-    from ..ros.sim_interface import SimInterface
+    from ..ros.sim_interface import ConnectionTimeout, SimInterface
     iface = SimInterface()
+    iface.run_name = run_name
     ex = MultiThreadedExecutor()
     ex.add_node(iface)
     threading.Thread(target=ex.spin, daemon=True).start()
@@ -130,6 +139,7 @@ def main():
     records = []
     consecutive_errors = 0
     aborted = False
+    resumes = []   # (エピソードの番号, 届くまでの時間 [s] か None)
     try:
         iface.wait_ready()
         t_start = time.monotonic()
@@ -137,18 +147,39 @@ def main():
             fname = f"ep{i:04d}_{ep.name}.csv"
             row = {"episode_index": i, "file": fname, **ep.metadata()}
             log.info(f"[{i + 1}/{len(plan)}] {ep.name} seed={ep.seed} soil={asdict(ep.soil)}")
-            try:
-                summary = runner.run(ep, i, len(plan), csv_path=os.path.join(run_dir, fname))
-                row.update(summary, status="ok")
-                consecutive_errors = 0
-            except SkipEpisode as e:
-                log.warn(f"スキップ: {e}")
-                row.update(status=f"skipped: {e}")
-            except Exception as e:  # 1つの失敗で全体を止めない
-                log.error(f"失敗: {e}\n{traceback.format_exc()}")
-                row.update(status=f"error: {e}")
-                iface.stop_all()
-                consecutive_errors += 1
+            row.update(retries=0, resume_wait_s=None)
+            n_ids = len(iface.setup_ids)
+            for attempt in (0, 1):   # E3：つながりの時間切れのときだけ、つなぎ直しを見て 1 回だけやり直す
+                try:
+                    summary = runner.run(ep, i, len(plan), csv_path=os.path.join(run_dir, fname))
+                    row.update(summary, status="ok")
+                    consecutive_errors = 0
+                except SkipEpisode as e:
+                    log.warn(f"スキップ: {e}")
+                    row.update(status=f"skipped: {e}")
+                except ConnectionTimeout as e:
+                    if attempt == 0:
+                        t_fail = time.monotonic()
+                        log.warn(f"つながりの時間切れ: {e}。/sim/episode_status がまた届くのを待ちます（上限 {C.RESUME_TIMEOUT:g} s）")
+                        iface.stop_all()
+                        waited = iface.wait_status_resumed(t_fail, C.RESUME_TIMEOUT)
+                        resumes.append((i, waited))
+                        if waited is not None:
+                            log.warn(f"episode_status が {waited:.1f} s で届きました。このエピソードをやり直します")
+                            row.update(retries=1, resume_wait_s=round(waited, 3))
+                            continue
+                        e = ConnectionTimeout(f"{e}（{C.RESUME_TIMEOUT:g} s たっても episode_status が届かない）")
+                    log.error(f"失敗: {e}\n{traceback.format_exc()}")
+                    row.update(status=f"error: {e}")
+                    iface.stop_all()
+                    consecutive_errors += 1
+                except Exception as e:  # 1つの失敗で全体を止めない
+                    log.error(f"失敗: {e}\n{traceback.format_exc()}")
+                    row.update(status=f"error: {e}")
+                    iface.stop_all()
+                    consecutive_errors += 1
+                break
+            row["request_ids"] = iface.setup_ids[n_ids:]   # このエピソードで送った setup の番号（やり直しで 2 つになりうる）
             records.append(row)
             try:
                 line = json.dumps(to_jsonable(row), ensure_ascii=False, allow_nan=False)
@@ -170,6 +201,12 @@ def main():
                 aborted = True
                 break
     finally:
+        if resumes:
+            ok = [w for _, w in resumes if w is not None]
+            log.info(f"E3 のやり直し: {len(ok)} 回（届くまで {', '.join(f'{w:.1f}' for w in ok) or '-'} s）、"
+                     f"届かなかった {len(resumes) - len(ok)} 回（エピソード {[i for i, _ in resumes]}）")
+        else:
+            log.info("E3 のやり直し: 0 回")
         # 止める順：停止の指令（走行の速度 0、排土板は速度 0 でその場に保つ）を何回か送り、ROS-TCP-Endpoint が Unity へ
         # 渡す時間を待ってから、executor・ノード・rclpy を閉じる（T83a3）。途中で失敗しても、残りの手順は続ける。
         for step in (lambda: write_table(os.path.join(run_dir, "episodes.csv"), records),

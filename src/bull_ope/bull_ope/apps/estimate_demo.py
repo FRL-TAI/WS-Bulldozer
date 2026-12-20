@@ -217,6 +217,7 @@ def main():
     run_name = datetime.now().strftime("run_%Y%m%d_%H%M%S") + (f"_{a.run_name}" if a.run_name else "")
     run_dir = os.path.join(a.out, run_name)
     os.makedirs(run_dir, exist_ok=True)
+    iface.run_name = run_name   # R3：setup の指令に入れ、check_watchdog.py が (run, request_id) で引く
     json.dump({"args": vars(a), "points": points, "config": {k: getattr(C, k) for k in dir(C) if k.isupper()},
                "return": dict(speed=RETURN_SPEED, min_speed=RETURN_MIN_SPEED, tol=RETURN_TOL, timeout=RETURN_TIMEOUT)},
               open(os.path.join(run_dir, "config.json"), "w"), indent=2, ensure_ascii=False)
@@ -247,6 +248,7 @@ def main():
             fname = f"ep{i:04d}_{ep.name}.csv"
             log.info(f"[{i + 1}/{len(points)}] {ep.name}：c = {c:g} Pa、φ = {phi:g}°")
             rec = {"index": i, "point": key, "file": fname, "c_true_Pa": c, "phi_true_deg": phi, **ep.metadata()}
+            n_ids = len(iface.setup_ids)
             try:
                 summary = runner.run(ep, i, len(points), csv_path=os.path.join(run_dir, fname))
                 rec.update(summary)
@@ -257,6 +259,7 @@ def main():
                 iface.stop_all()
                 rec["status"] = f"error: {e}"
             rec.update(times)
+            rec["request_ids"] = iface.setup_ids[n_ids:]   # R3：check_watchdog.py が (run, request_id) で引く
             with open(os.path.join(run_dir, "demo.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps(to_jsonable(rec), ensure_ascii=False) + "\n")
     finally:

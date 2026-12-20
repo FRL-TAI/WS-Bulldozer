@@ -40,6 +40,14 @@ def quat_rotate(q, v):
             z + q.w * tz + (q.x * ty - q.y * tx))
 
 
+class ConnectionTimeout(TimeoutError):
+    """Unity とのつながりに関わる時間切れ（読み込み直し・setup の応答・トピックの受信・シミュレーション時刻の停止）。
+
+    collect_data はこれを受けたら、/sim/episode_status がまた届く（つなぎ直しが済む）のを見てから、そのエピソードを
+    1 回だけやり直す（E3。notes decisions/2026-12-21_Endpointとrequest_idの直し方.md）。
+    """
+
+
 class SimInterface(Node):
     def __init__(self):
         super().__init__("bull_ope", parameter_overrides=[Parameter("use_sim_time", value=True)])
@@ -50,6 +58,9 @@ class SimInterface(Node):
         self.imu    = None  # upper_body_rot の最新値 {"imu_ax": …}（加速度だけ）
         self.main_pressure = None  # main_fluid_pressure の最新値 {"lift_up_main_pressure": …}
         self.status = None  # episode_status の最新値（dict）
+        self.status_t = None  # episode_status を最後に受け取った時刻（time.monotonic()）
+        self.run_name = None  # 実行の名前（setup の指令に入れ、Unity が Editor.log の setup の行に書く。R3）
+        self.setup_ids = []   # 送った setup の request_id（送った順。エピソードごとに使った番号を記録に残すため）
 
         self.cmd_vx = 0.0
         self.cmd_wz = 0.0
@@ -252,6 +263,7 @@ class SimInterface(Node):
     def _on_status(self, msg):
         try:
             self.status = json.loads(msg.data)
+            self.status_t = time.monotonic()
         except json.JSONDecodeError:
             self.get_logger().warn(f"episode_status を解釈できません: {msg.data[:200]}")
 
@@ -267,9 +279,33 @@ class SimInterface(Node):
         return self.get_clock().now().nanoseconds * 1e-9
 
     def sleep_sim(self, sec):
-        t0 = self.now()
-        while self.now() - t0 < sec:
+        """シミュレーション時刻で sec [s] 待つ。時刻が実時間で C.SIM_STALL_TIMEOUT [s] 進まなければ ConnectionTimeout
+        （T83b9：Unity とのつながりが切れると /clock が止まり、上限なしに待ち続けていた）"""
+        t0 = last = self.now()
+        last_change = time.monotonic()
+        while True:
+            t = self.now()
+            if t - t0 >= sec:
+                return
+            if t != last:
+                last, last_change = t, time.monotonic()
+            elif time.monotonic() - last_change > C.SIM_STALL_TIMEOUT:
+                raise ConnectionTimeout(f"シミュレーション時刻が {C.SIM_STALL_TIMEOUT:g} s（実時間）進みません（Unity とのつながりを確認）")
             time.sleep(0.005)
+
+    def wait_status_resumed(self, since, timeout):
+        """time.monotonic() で since より後に /sim/episode_status が届くのを待つ（E3）。
+
+        届いたら（つなぎ直しが済んだら。boot_id が新しくなっても、前の boot_id のままでもよい）すぐに、
+        since からかかった時間 [s] を返す。timeout [s]（実時間）までに届かなければ None。
+        """
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            t = self.status_t
+            if t is not None and t > since:
+                return t - since
+            time.sleep(0.05)
+        return None
 
     def wait_ready(self, timeout=30.0):
         """blade_state・earthmoving_truth（の組） / terrain_truth（地形の格子） / joint_states / global_pose / episode_status が届き、
@@ -288,7 +324,7 @@ class SimInterface(Node):
                 return
             self.get_logger().info(f"受信待ち: {', '.join(missing)}", throttle_duration_sec=2.0)
             time.sleep(0.1)
-        raise TimeoutError(f"トピックが届きません: {missing}。Unity が Play 中か確認してください")
+        raise ConnectionTimeout(f"トピックが届きません: {missing}。Unity が Play 中か確認してください")
 
     # ----- 送信 -----
     @staticmethod
@@ -334,9 +370,11 @@ class SimInterface(Node):
         """土質パラメータの設定・地形のリセット・地形の加工を Unity に依頼し、完了の応答を返す"""
         self._request_id += 1
         rid = self._request_id
+        self.setup_ids.append(rid)
         cmd = {
             "command": "setup",
             "request_id": rid,
+            "run_name": self.run_name or "",   # R3：Editor.log の setup の行を (run, request_id) で引けるようにする
             "episode_name": episode.name,
             "episode_index": int(index),
             "total_episodes": int(total),
@@ -357,7 +395,7 @@ class SimInterface(Node):
                     raise RuntimeError(f"Unity でエラー: {st['error']}")
                 return st
             time.sleep(0.05)
-        raise TimeoutError("Unity から設定完了の応答がありません（SimEpisodeManager を確認）")
+        raise ConnectionTimeout("Unity から設定完了の応答がありません（SimEpisodeManager を確認）")
 
     def reload_scene(self, timeout=None):
         """Unity にシーンの読み込み直しを依頼し、新しいシーンのトピックがそろうまで待つ。
@@ -377,7 +415,7 @@ class SimInterface(Node):
             if st and st.get("boot_id") not in (None, old):
                 break
             if time.monotonic() > deadline:
-                raise TimeoutError("シーンの読み込み直しが完了しません（Unity の Console を確認）")
+                raise ConnectionTimeout("シーンの読み込み直しが完了しません（Unity の Console を確認）")
             time.sleep(0.05)
 
         # 古いシーンの値を捨て、新しいシーンの値がそろうまで待つ

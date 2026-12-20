@@ -147,10 +147,14 @@ def main():
         print(f"操作パラメータ: {ep.params}")
         print(f"地形の加工: {len(ep.terrain_ops())} 件")
 
+        stem = datetime.now().strftime(f"%Y%m%d_%H%M%S_{ep.name}")
+        # R3：setup の指令に実行の名前を入れる（Unity が Editor.log の setup の行に run=test_<記録のファイル名> と書く。
+        # check_watchdog.py に記録の CSV を渡すと、この名前で引く）
+        iface.run_name = f"test_{stem}"
         csv_path = None
         if not a.no_record:
             os.makedirs(a.out, exist_ok=True)
-            csv_path = os.path.join(a.out, datetime.now().strftime(f"%Y%m%d_%H%M%S_{ep.name}.csv"))
+            csv_path = os.path.join(a.out, f"{stem}.csv")
 
         last = {"t": -1.0}
 
