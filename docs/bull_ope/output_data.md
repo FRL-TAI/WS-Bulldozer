@@ -34,6 +34,7 @@ run_<日時>_<実行名>/
 ├ ep0001_dataset_flat_cut.csv
 ├ ep0002_<名前>_compaction.csv  締固めの記録（RECORD_COMPACTION のエピソードだけ）
 ├ ep0002_<名前>_heightgrid.csv  高さのグリッドの記録（RECORD_HEIGHT_GRID のエピソードだけ。README の 3.4）
+├ ep0000_<名前>_terrain.npz     地形の高さの格子（すべてのエピソード。README の 3.5）
 └ check_collection.md など  点検の結果（run_production.sh や点検のスクリプトが作る）
 ```
 
@@ -61,6 +62,7 @@ run_<日時>_<実行名>/
 | `cut_compaction_steps`、`cut_compaction_min`、`cut_compaction_max`、`cut_compaction_below1_frac`、`cut_compaction_first_cross_t` | 削っている層の締固めの程度（`state_cut_compaction_mean`）の、running 中の集計（下の「削っている層の締固め」） |
 | `compaction_path`、`compaction_snapshots`、`compaction_rows`、`compaction_final` | 締固めの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_compaction` のエピソードだけ） |
 | `heightgrid_path`、`heightgrid_snapshots`、`heightgrid_rows`、`heightgrid_final` | 高さのグリッドの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_height_grid` のエピソードだけ） |
+| `terrain_path`、`terrain_frames`、`terrain_initial_changed` | 地形の高さの格子の記録のパス、記録した枚数、`elevation_initial` が変わった回数（README の 3.5） |
 | `status` | `ok`、`skipped: 理由`、`error: 内容` |
 
 - `label_E0`：既定の硬化の設定（KE 1・NE 0.0833）では、削っている最中の地山の実際の剛性は E0 より小さい（notes の docs/phase0.md §3.4）。

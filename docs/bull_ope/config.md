@@ -13,6 +13,7 @@
 | 名前 | 値 | 内容 |
 | --- | --- | --- |
 | `DATA_DIR` | `/workspaces/ws-bulldozer/data` | 保存先。環境変数 `SOIL_DATA_DIR` で上書きできる |
+| `TERRAIN_RECORD_PERIOD` | 0.5 s | 地形の高さの格子（`*_terrain.npz`）を記録する間隔（シミュレーション時刻）。0 なら届いたもの（10 Hz）をすべて。環境変数 `SOIL_TERRAIN_RECORD_PERIOD` で変えられる（[README の 3.5](README.md#35-地形の高さの格子の記録_terrainnpz)、T83b6） |
 
 ## 排土板の制御
 | 名前 | 値 | 内容 | 根拠 |

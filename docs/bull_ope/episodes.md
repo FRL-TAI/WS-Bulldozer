@@ -93,7 +93,7 @@
 | --- | --- |
 | `SoilParams` | 土質。`cohesion` [Pa]、`friction_angle_deg` [deg]、`density` [kg/m³]、`swell_factor` [−]、`youngs_modulus` [Pa]、`hardening_ke` [−]、`hardening_ne` [−]（硬化の係数・指数）。後の4つは None なら Unity 側の値のまま |
 | `TerrainOp` | 地形の加工。`type`（`compaction_rect` / `loose_layer_rect`）、範囲（`x_start`, `x_end`, `y_min`, `y_max`）、`value`、`depth`。座標は開始時の刃先の中点が原点、x が前方、y が左方 [m] |
-| `Observation` | `operation()` に渡す観測。`t`（走り出してからの時間）、`distance`（開始位置からの距離）、`speed`（前方向の速度。後退で負）、`edge_z`、`ground_h0`、`depth`、`blade`（`blade_state`・`soil_state` を同じ `sim_time` で合わせた最新値の辞書） |
+| `Observation` | `operation()` に渡す観測。`t`（走り出してからの時間）、`distance`（開始位置からの距離）、`speed`（前方向の速度。後退で負）、`edge_z`、`ground_h0`、`depth`、`blade`（`blade_state`・`soil_truth` を同じ `sim_time` で合わせた最新値の辞書） |
 | `Command` | `operation()` が返す操作。`speed` [m/s]（負で後退）、`depth` [m]（None で排土板を上げる）、`yaw_rate` [rad/s]（正で左旋回、既定 0） |
 
 エピソードは乱数のシードから作られ、同じシードなら同じ土質・同じ操作のパラメータになる。

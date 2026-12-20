@@ -15,6 +15,7 @@ python3 analysis/<フォルダ>/<スクリプト> --help
 | [validation/](#validationデータ検証の関門17) | データ検証の関門1〜7 |
 | [phase0/](#phase0フェーズ0締固め沈下較正曲線) | 卒研のフェーズ0（締固め・沈下・較正曲線） |
 | [phase1/](#phase1フェーズ1同定可能性) | 卒研のフェーズ1（同定可能性） |
+| `terrain/` | 地形の高さの格子（`*_terrain.npz`、T83b6）：`check_terrain_match.py`（今までの値との一致）・`plot_terrain_field.py`（棒・等高線の図）。格子の記録の点検は `validation/check_terrain.py` |
 
 
 ## production/：本番の収集の点検
