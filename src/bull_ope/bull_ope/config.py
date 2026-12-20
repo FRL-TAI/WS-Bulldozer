@@ -4,7 +4,8 @@ import os
 # ---------------- トピック ----------------
 NS = "/d37pxi_24"
 TOPIC_BLADE_STATE = f"{NS}/blade_state"        # BladeStatePublisher.cs（排土板の値。sim_time・力・刃先・幅・角度）
-TOPIC_SOIL_STATE = f"{NS}/soil_state"          # BladeStatePublisher.cs（周りの土の値。sim_time・地面の高さ・山・締固め）
+TOPIC_SOIL_TRUTH = "/sim/soil_truth"           # BladeStatePublisher.cs（周りの土の値 72 個。sim_time・地面の高さ・山・締固め。T83b6 で soil_state から名前を替えた）
+TOPIC_SOIL_STATE = f"{NS}/soil_state"          # TerrainFieldPublisher.cs（地形の高さの格子 grid_map_msgs/GridMap。world 固定。T83b6）
 TOPIC_JOINT_STATES = f"{NS}/joint_states"
 TOPIC_POSE = f"{NS}/global_pose"
 TOPIC_IMU = f"{NS}/upper_body_rot"           # ImuPublisher.cs（加速度だけ記録する）
@@ -19,6 +20,11 @@ TOPIC_EPISODE_CMD = "/sim/episode_cmd"          # SimEpisodeManager.cs が受信
 TOPIC_EPISODE_STATUS = "/sim/episode_status"    # SimEpisodeManager.cs が送信
 TOPIC_COMPACTION_PROBE = "/sim/compaction_probe"   # CompactionProbe.cs が送信
 TOPIC_HEIGHT_GRID = "/sim/height_grid"             # HeightGridProbe.cs が送信（T57）
+
+# ---------------- 地形の格子の記録（T83b6） ----------------
+# /d37pxi_24/soil_state（地形の高さの格子）をエピソードごとに <名前>_terrain.npz へ記録するときの間引きの周期 [s]
+# （シミュレーション時刻）。0 なら届いたものをすべて記録する。環境変数 SOIL_TERRAIN_RECORD_PERIOD で上書きできる
+TERRAIN_RECORD_PERIOD = float(os.environ.get("SOIL_TERRAIN_RECORD_PERIOD", "0.5"))
 
 # ---------------- 保存先 ----------------
 # 環境変数 SOIL_DATA_DIR で上書きできる。既定はワークスペース直下の data/（git 管理外）

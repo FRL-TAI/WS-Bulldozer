@@ -1,8 +1,8 @@
 """
-blade_state・soil_state が同じ sim_time でそろうたびに、その時点の全データを CSV に1行書き出す
+blade_state・soil_truth が同じ sim_time でそろうたびに、その時点の全データを CSV に1行書き出す
 （2 つの突き合わせは SimInterface が行い、合わせた辞書を渡す。T83b5）
 
-各トピックはすべて同じシミュレーションから来るので、blade_state・soil_state(50 Hz)を基準とし、
+各トピックはすべて同じシミュレーションから来るので、blade_state・soil_truth(50 Hz)を基準とし、
 他のトピックはその時点の最新値を使う（ゼロ次ホールド）
 
 stop() は、エピソードの要約（episodes.jsonl に入る）として、削っている層の締固めの程度
@@ -92,14 +92,14 @@ class Recorder:
                 return {"rows": 0, **self.iface.agx_versions()}
             self.active = False
             self.file.close()
-            # blade_state・soil_state の片方しか届かずに捨てた sim_time の数（T83b5）
+            # blade_state・soil_truth の片方しか届かずに捨てた sim_time の数（T83b5）
             dropped = getattr(self.iface, "pair_dropped", 0)
             if hasattr(self.iface, "get_logger"):
                 log = self.iface.get_logger()
                 if dropped:
-                    log.warn(f"記録の間に、blade_state・soil_state の片方しか届かなかった sim_time を {dropped} 個捨てました")
+                    log.warn(f"記録の間に、blade_state・soil_truth の片方しか届かなかった sim_time を {dropped} 個捨てました")
                 else:
-                    log.info("blade_state・soil_state の突き合わせ：捨てた sim_time 0 個")
+                    log.info("blade_state・soil_truth の突き合わせ：捨てた sim_time 0 個")
             # AGX の版（T82）も要約に入れる（episodes.jsonl に agx_version・agxunity_version の列ができる）
             return {"rows": self.rows, "path": self.path, **self.cut_compaction.result(),
                     **self.iface.agx_versions()}

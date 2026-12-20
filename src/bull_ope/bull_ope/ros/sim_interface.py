@@ -9,11 +9,14 @@ import time
 
 from com3_msgs.msg import FluidPressureArray, JointCmd
 from geometry_msgs.msg import Twist
+from grid_map_msgs.msg import GridMap
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import Imu, JointState
 from std_msgs.msg import Float64MultiArray, String
+
+import numpy as np
 
 from .. import config as C
 
@@ -40,7 +43,8 @@ def quat_rotate(q, v):
 class SimInterface(Node):
     def __init__(self):
         super().__init__("bull_ope", parameter_overrides=[Parameter("use_sim_time", value=True)])
-        self.blade  = None  # blade_state と soil_state を同じ sim_time で合わせた最新値 {名前: 値}
+        self.blade  = None  # blade_state と soil_truth を同じ sim_time で合わせた最新値 {名前: 値}
+        self.terrain = None  # soil_state（地形の高さの格子、GridMap）の最新値（_on_terrain の説明。T83b6）
         self.joints = None  # joint_states   の最新値 {"lift_joint_pos": …}
         self.pose   = None  # global_pose    の最新値 {"x": …}
         self.imu    = None  # upper_body_rot の最新値 {"imu_ax": …}（加速度だけ）
@@ -51,8 +55,10 @@ class SimInterface(Node):
         self.cmd_wz = 0.0
         self.cmd_lift = 0.0
 
-        self.blade_listeners = []   # blade_state・soil_state が同じ sim_time でそろうたびに呼ぶ関数（記録用）
-        # blade_state・soil_state の突き合わせ（T83b5）。sim_time → 値の辞書。相手を待っているものだけを置く
+        self.blade_listeners = []   # blade_state・soil_truth が同じ sim_time でそろうたびに呼ぶ関数（記録用）
+        self.terrain_listeners = [] # soil_state（地形の高さの格子）を受信するたびに呼ぶ関数（記録用。引数は self.terrain と同じ辞書。T83b6）
+        # blade_state・soil_truth の突き合わせ（T83b5。T83b6 で soil_state から soil_truth に名前が替わった）。
+        # sim_time → 値の辞書。相手を待っているものだけを置く
         self._pend_blade = {}
         self._pend_soil = {}
         self._pair_lock = threading.Lock()
@@ -64,7 +70,8 @@ class SimInterface(Node):
         self._request_id = int(time.time()) % 100000
 
         self.create_subscription(Float64MultiArray, C.TOPIC_BLADE_STATE, self._on_blade, 50)
-        self.create_subscription(Float64MultiArray, C.TOPIC_SOIL_STATE, self._on_soil, 50)
+        self.create_subscription(Float64MultiArray, C.TOPIC_SOIL_TRUTH, self._on_soil, 50)
+        self.create_subscription(GridMap, C.TOPIC_SOIL_STATE, self._on_terrain, 10)
         self.create_subscription(JointState, C.TOPIC_JOINT_STATES, self._on_joints, 50)
         self.create_subscription(Odometry, C.TOPIC_POSE, self._on_pose, 50)
         self.create_subscription(Imu, C.TOPIC_IMU, self._on_imu, 50)
@@ -92,16 +99,16 @@ class SimInterface(Node):
         self._pair(self._named(msg), self._pend_soil, self._pend_blade, mine_first=False)
 
     def _pair(self, d, mine, other, mine_first):
-        """blade_state・soil_state を sim_time で突き合わせる（T83b5）。
+        """blade_state・soil_truth を sim_time で突き合わせる（T83b5。soil_truth は T83b6 までの soil_state）。
 
         Unity は 2 つを同じステップで同じ sim_time を入れて送る。相手がそろったら、
-        blade_state の値 → soil_state の値（sim_time を除く）の順に合わせた辞書を self.blade に入れ、
+        blade_state の値 → soil_truth の値（sim_time を除く）の順に合わせた辞書を self.blade に入れ、
         blade_listeners を呼ぶ。合わせた名前と順番は、分ける前の blade_state と同じ（記録の列は変わらない）。
         そろった sim_time より前で相手を待っているものは、もう相手が来ないとみなして捨て、pair_dropped に数える。
         """
         t = d.get("sim_time")
         if t is None:
-            self.get_logger().warn("blade_state・soil_state に sim_time がありません", throttle_duration_sec=5.0)
+            self.get_logger().warn("blade_state・soil_truth に sim_time がありません", throttle_duration_sec=5.0)
             return
         with self._pair_lock:
             o = other.pop(t, None)
@@ -123,12 +130,61 @@ class SimInterface(Node):
     def _drop(self, pend, t):
         del pend[t]
         self.pair_dropped += 1
-        self.get_logger().warn(f"blade_state・soil_state の片方しか届かなかった sim_time {t:.3f} を捨てました"
+        self.get_logger().warn(f"blade_state・soil_truth の片方しか届かなかった sim_time {t:.3f} を捨てました"
                                f"（このエピソードで {self.pair_dropped} 個目）", throttle_duration_sec=1.0)
 
     def reset_pair_dropped(self):
         """捨てた sim_time の数を 0 に戻す（記録の始めに呼ぶ）"""
         self.pair_dropped = 0
+
+    @staticmethod
+    def _grid_layer(arr, rows, cols, outer, inner):
+        """grid_map の層（Float32MultiArray）を (rows, cols) の配列にする。
+
+        grid_map の約束：dim[0] が "column_index" なら列優先（data[col * rows + row]）、"row_index" なら行優先。
+        行は x が減る向き、列は y が減る向き（添字 (0, 0) が +x・+y の隅）。
+        outer_start_index・inner_start_index（環状バッファの始まり。Unity は 0）が 0 でなければ、(0, 0) が先頭に来るよう回す。
+        """
+        data = np.asarray(arr.data, dtype=np.float32)[arr.layout.data_offset:arr.layout.data_offset + rows * cols]
+        if arr.layout.dim and arr.layout.dim[0].label == "row_index":
+            m = data.reshape(rows, cols)
+        else:
+            m = data.reshape(cols, rows).T
+        if outer or inner:
+            m = np.roll(m, (-int(outer), -int(inner)), axis=(0, 1))
+        return np.ascontiguousarray(m)
+
+    def _on_terrain(self, msg):
+        """soil_state（地形の高さの格子、grid_map_msgs/GridMap）を受信する（T83b6）。
+
+        self.terrain = {"stamp": 物理の時刻 [s], "frame_id", "resolution", "length_x", "length_y",
+                        "center_x", "center_y", "rows", "cols",
+                        "x": 行ごとのマスの中心の x（rows,）, "y": 列ごとのマスの中心の y（cols,）,
+                        "layers": {層の名前: (rows, cols) の float32 の配列}}
+        x・y は frame_id（world、FLU）の座標。行 r の x = center_x + (rows − 1)/2·res − r·res（列の y も同じ）。
+        """
+        info = msg.info
+        res = info.resolution
+        rows = int(round(info.length_x / res))
+        cols = int(round(info.length_y / res))
+        cx, cy = info.pose.position.x, info.pose.position.y
+        layers = {}
+        for name, arr in zip(msg.layers, msg.data):
+            try:
+                layers[name] = self._grid_layer(arr, rows, cols, msg.outer_start_index, msg.inner_start_index)
+            except ValueError as e:
+                self.get_logger().warn(f"soil_state の層 {name} を読めません: {e}", throttle_duration_sec=5.0)
+                return
+        t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        d = {"stamp": t, "frame_id": msg.header.frame_id, "resolution": res,
+             "length_x": info.length_x, "length_y": info.length_y, "center_x": cx, "center_y": cy,
+             "rows": rows, "cols": cols,
+             "x": cx + 0.5 * (rows - 1) * res - res * np.arange(rows),
+             "y": cy + 0.5 * (cols - 1) * res - res * np.arange(cols),
+             "layers": layers}
+        self.terrain = d
+        for cb in list(self.terrain_listeners):
+            cb(d)
 
     def _on_joints(self, msg):
         d = {}
@@ -230,11 +286,12 @@ class SimInterface(Node):
             time.sleep(0.005)
 
     def wait_ready(self, timeout=30.0):
-        """blade_state・soil_state（の組） / joint_states / global_pose / episode_status が届き、
+        """blade_state・soil_truth（の組） / soil_state（地形の格子） / joint_states / global_pose / episode_status が届き、
         /sim/episode_cmd の送信が Unity 側とつながるまで待つ"""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            missing = [n for n, v in [("blade_state・soil_state", self.blade), ("joint_states", self.joints),
+            missing = [n for n, v in [("blade_state・soil_truth", self.blade), ("soil_state（地形の格子）", self.terrain),
+                                      ("joint_states", self.joints),
                                       ("global_pose", self.pose), ("episode_status", self.status)]
                        if v is None]
             # 送信者が相手とつながる前に送ったメッセージは捨てられる（新しいプロセスの最初の reload が届かない）。
@@ -342,7 +399,7 @@ class SimInterface(Node):
             time.sleep(0.05)
 
         # 古いシーンの値を捨て、新しいシーンの値がそろうまで待つ
-        self.blade = self.joints = self.pose = self.imu = self.main_pressure = None
+        self.blade = self.joints = self.pose = self.imu = self.main_pressure = self.terrain = None
         with self._pair_lock:
             self._pend_blade.clear()
             self._pend_soil.clear()

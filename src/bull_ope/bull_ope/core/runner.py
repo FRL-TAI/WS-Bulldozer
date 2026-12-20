@@ -22,6 +22,7 @@ import numpy as np
 from .. import config as C
 from ..episodes import Command, Observation
 from ..recording.compaction_recorder import CompactionRecorder, HeightGridRecorder
+from ..recording.terrain_recorder import TerrainRecorder
 from ..recording.recorder import Recorder
 
 
@@ -43,6 +44,7 @@ class EpisodeRunner:
         self.recorder = Recorder(iface)
         self.compaction = CompactionRecorder(iface)
         self.heightgrid = HeightGridRecorder(iface)   # T57
+        self.terrain = TerrainRecorder(iface)         # T83b6（地形の高さの格子）
 
     # ----- 補助関数 -----
     def _phase(self, phase):
@@ -190,6 +192,9 @@ class EpisodeRunner:
         # 3. 記録開始
         if csv_path:
             self.recorder.start(csv_path, h0, (x0, y0), labels, meta)
+            # 地形の高さの格子（soil_state、T83b6）を同じ範囲で <名前>_terrain.npz に記録する
+            self.terrain.start(os.path.splitext(csv_path)[0] + "_terrain.npz",
+                               phase_fn=lambda: self.recorder.phase)
             # 締固めの記録は、Unity の CompactionProbe が phase "lowering" から送り始める。
             # setup の request_id が一致するものだけを保存するので、前のエピソードの記録は混ざらない
             if episode.RECORD_COMPACTION:
@@ -273,6 +278,7 @@ class EpisodeRunner:
         finally:
             # 7. 記録終了（エラーや Ctrl+C で止まった場合も必ず実行する）
             summary.update(self.recorder.stop())
+            summary.update(self.terrain.stop())
             iface.stop_all()
 
         # done にすると、Unity の CompactionProbe が最後の記録（final）を送る。それを受け取ってから閉じる
