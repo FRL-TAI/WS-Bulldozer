@@ -342,7 +342,7 @@ ros2 launch bull_ope_viz view_terrain.launch.py
 - 起動するもの：`robot_state_publisher`（機体の URDF。`d37pxi_24_tf/` を前に付けた TF）、`pose_tf`（`global_pose` → TF `world` → `d37pxi_24_tf/base_link`）、`terrain_markers`（格子 → `/bull_ope_viz/terrain_bars` の棒。色は高さ）、`rviz2`（設定 `rviz/terrain.rviz`）。すべて `use_sim_time`。
 - 排土板などの関節は 0 のままの見た目だけ（`pose_tf` が 0 の `joint_states` を出す）。実際の排土板の高さは表さない。
 - 格子の面（grid_map の表示、`TerrainSurface`）は既定で非表示。RViz の左の一覧でチェックを入れると出る。
-- 棒の色を初期の地面からの差にするには `ros2 launch bull_ope_viz view_terrain.launch.py` の後に `ros2 param set /terrain_markers color_mode change`。
+- 棒の色を初期の地面からの差にするには、起動のときに `color_mode:=change` を付ける（`ros2 launch bull_ope_viz view_terrain.launch.py color_mode:=change`）。棒の高さの強調は `z_scale:=3.0` など。
 
 ## 4. その他のドキュメント
 - **[エピソード](episodes.md)**
