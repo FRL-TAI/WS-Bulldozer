@@ -168,6 +168,12 @@ def summary(a):
           + "・".join(f"{x:.1f}" for x in q))
         p(f"- 同じ比 ÷ ρ（＝ 範囲の平均の K）の中央値 {q[3] / rho:.3f}、ρ × (0.8〜1.3) の外の行 {out_band}（{out_band / len(ratio):.1%}）")
         # pile_vol_terrain の大きい行（山が地形として残っている行）での比
+        for ph in ("running", "raising"):
+            rp = [fnum(r["pile_static_mass"]) / fnum(r["pile_vol_terrain"]) for r in pos if r["phase"] == ph]
+            if rp:
+                q2 = quantiles(rp)
+                p(f"- {ph} の行（{len(rp)} 行）の比（最小・5%・25%・中央値・75%・95%・最大）：" + "・".join(f"{x:.1f}" for x in q2)
+                  + f"、ρ × (0.8〜1.3) の外 {sum(1 for x in rp if not (0.8 * rho <= x <= 1.3 * rho))} 行")
         big = sorted(pos, key=lambda r: -fnum(r["pile_vol_terrain"]))[:max(1, len(pos) // 10)]
         rb = [fnum(r["pile_static_mass"]) / fnum(r["pile_vol_terrain"]) for r in big]
         p(f"- pile_vol_terrain の上位 10% の行（{len(big)} 行、{fnum(big[-1]['pile_vol_terrain']):.4f} m³ 以上）の比の中央値 {quantiles(rb)[3]:.1f} kg/m³")
@@ -186,6 +192,9 @@ def summary(a):
     cv = [fnum(r["cut_volume_step"]) for r in rec if not math.isnan(fnum(r["cut_volume_step"]))]
     nz = [x for x in cv if x != 0.0]
     p(f"- 行 {len(cv)}、0 の行 {len(cv) - len(nz)}（{(len(cv) - len(nz)) / max(1, len(cv)):.1%}）")
+    cr = [fnum(r["cut_volume_step"]) for r in rec if r["phase"] == "running" and not math.isnan(fnum(r["cut_volume_step"]))]
+    if cr:
+        p(f"- running の行 {len(cr)}、0 の行 {sum(1 for x in cr if x == 0.0)}（{sum(1 for x in cr if x == 0.0) / len(cr):.1%}）")
     if nz:
         p("- 0 でない値 [m³]（最小・5%・25%・中央値・75%・95%・最大）：" + "・".join(f"{x:.3g}" for x in quantiles(nz)))
     # running の足し上げ（ep*.csv の行で。記録は 20 ms ごとの 1 行 ＝ 1 ステップ）
