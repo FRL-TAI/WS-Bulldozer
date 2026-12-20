@@ -1,4 +1,6 @@
-"""
+"""【2026-12-21】Unity の CompactionProbe（/sim/compaction_probe）は消したので、締固めの記録（*_compaction.csv）はもう取れない。
+以下の説明は消す前のもの。
+
 【実験B3】締固めの範囲（幅方向・深さ方向）と程度を変えた帯を、一定の深さで横切って削るエピソード
 
 ex_compaction_bands（実験B1）と同じく、地山の帯と締固めの帯を交互に並べ（地山 → A → 地山 → B → 地山）、
@@ -49,7 +51,6 @@ class _CompactionBandsBase(Episode):
     """地山 → A → 地山 → B → 地山 の帯を一定の深さで削るエピソードの共通部分（name が空なので一覧には出ない）"""
     SOIL_RANGES = {k: (v, v) for k, v in SOIL.items()}
     REQUIRES_GRID_CONTROL = True
-    RECORD_COMPACTION = True
 
     BAND_START = 1.0        # 最初の帯の始まり [m]（刃先の開始位置から）
     BAND_LENGTH = 2.0       # 帯の長さ [m]

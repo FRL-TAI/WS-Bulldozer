@@ -12,7 +12,6 @@ from .ex_ident_flat_cut import BASE_SOIL, COMPACTION_POINTS_ALL, POINTS, make_co
 
 class _IdentFlatPiecewise(Episode):
     """共通部分（name がないので一覧には出ない）"""
-    RECORD_COMPACTION = True  # T31：締固めの記録（*_compaction.csv）を取る（decisions/2026-11-18_同定用のエピソードで締固めの記録を取る.md）
     DEPTHS = (0.12, 0.06, 0.09)   # 区間ごとの切削深さ [m]
     SPEED = 0.5                   # 前進速度 [m/s]
     MAX_DISTANCE = 14.0           # 走行距離 [m]

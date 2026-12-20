@@ -119,7 +119,6 @@ class SwellFlatCut140(_IdentFlatCut):
 
 
 class SwellPilePush110(_IdentPilePush):
-    RECORD_COMPACTION = True   # 山の締固めの程度が 1/膨張率 になっているかを、機体の中心の列で確かめる
     name = "ex_swell_pile_push_s110"
     description = "【T12】膨張率 1.10（ほかは dirt_1）で、3 m 先の山を深さ 2 cm で押す"
     SOIL_RANGES = _soil(swell_factor=1.10)
@@ -127,7 +126,6 @@ class SwellPilePush110(_IdentPilePush):
 
 
 class SwellPilePush140(_IdentPilePush):
-    RECORD_COMPACTION = True
     name = "ex_swell_pile_push_s140"
     description = "【T12】膨張率 1.40（ほかは dirt_1）で、3 m 先の山を深さ 2 cm で押す"
     SOIL_RANGES = _soil(swell_factor=1.40)

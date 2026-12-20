@@ -35,7 +35,6 @@ PILE_REAR = PILE_START + PILE_LENGTH      # 5.0 m
 
 class _Screen(_IdentPilePush):
     """共通部分（name がないので一覧には出ない）"""
-    RECORD_HEIGHT_GRID = True
     DEPTH = DEPTH_GROUND
     SPEED = 0.5
     MAX_DISTANCE = 14.0

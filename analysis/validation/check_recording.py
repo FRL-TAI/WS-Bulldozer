@@ -39,6 +39,8 @@ episodes.jsonl がない、その CSV の行がない、または record_compact
 episodes.jsonl がないので、この項目は判定されない。その記録を点検するときは、隣の <名前>_compaction.csv の有無を自分で確かめる
 （本番の再取得は collect_data で行うので影響しない。notes の T33）。
 
+2026-12-21 に Unity の CompactionProbe・HeightGridProbe を消したので、それ以後の記録には record_compaction・record_height_grid が
+なく、この 2 つの項目は出ない（前の記録の点検のために残す）。
 高さのグリッドの記録も同じ考え方で、episodes.jsonl の record_height_grid が true なら、heightgrid_rows が 0
 （または値がない）か heightgrid_final が false なら NG にする。record_height_grid の値がない記録（T57 より前）は判定しない。
 

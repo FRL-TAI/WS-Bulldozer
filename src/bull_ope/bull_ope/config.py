@@ -27,8 +27,6 @@ TOPIC_CMD_VEL = f"{NS}/cmd_vel"
 TOPIC_BLADE_CMD = f"{NS}/blade_cmd"
 TOPIC_EPISODE_CMD = "/sim/episode_cmd"          # SimEpisodeManager.cs が受信
 TOPIC_EPISODE_STATUS = "/sim/episode_status"    # SimEpisodeManager.cs が送信
-TOPIC_COMPACTION_PROBE = "/sim/compaction_probe"   # CompactionProbe.cs が送信
-TOPIC_HEIGHT_GRID = "/sim/height_grid"             # HeightGridProbe.cs が送信（T57）
 
 # ---------------- 地形の格子の記録（T83b6） ----------------
 # /sim/terrain_truth（地形の高さの格子）をエピソードごとに <名前>_terrain.npz へ記録するときの間引きの周期 [s]

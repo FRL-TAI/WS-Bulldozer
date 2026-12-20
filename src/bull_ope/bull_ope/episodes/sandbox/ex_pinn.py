@@ -80,7 +80,6 @@ def split_t66():
 
 class _Pinn(Episode):
     """共通部分（name がないので一覧には出ない）"""
-    RECORD_HEIGHT_GRID = True
     MAX_DISTANCE = MAX_DISTANCE
     TIMEOUT = 60.0
     POINT = ""

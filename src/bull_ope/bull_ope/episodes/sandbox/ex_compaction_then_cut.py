@@ -1,4 +1,6 @@
-"""
+"""【2026-12-21】Unity の CompactionProbe（/sim/compaction_probe）は消したので、締固めの記録（*_compaction.csv）はもう取れない。
+以下の説明は消す前のもの。
+
 【実験B2：締固めと切削抵抗（現実的な条件）】履帯で踏み固めた後、同じ経路を一定の深さで削るエピソード
 
 シードの偶奇で2通りに分ける（同じ経路・同じ深さで削り、踏み固めの有無だけを変える）。
@@ -29,7 +31,6 @@ class CompactionThenCut(Episode):
     name = "ex_compaction_then_cut"
     description = "【実験B2】履帯で往復して踏み固めた後（奇数のシードは踏み固めなし）、同じ経路を一定の深さで削る"
     SOIL_RANGES = {k: (v, v) for k, v in SOIL.items()}
-    RECORD_COMPACTION = True
 
     PASS_LENGTH = 5.0       # 踏み固める区間の長さ [m]（機体の移動距離）
     ROUND_TRIPS = 2         # 踏み固めありのときの往復の回数（走路の上を通る回数は 2 倍。実験A では 4 回で約 95%）

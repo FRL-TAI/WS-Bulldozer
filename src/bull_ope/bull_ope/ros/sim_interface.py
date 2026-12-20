@@ -64,8 +64,6 @@ class SimInterface(Node):
         self._pend_soil = {}
         self._pair_lock = threading.Lock()
         self.pair_dropped = 0       # 相手が届かずに捨てた sim_time の数（reset_pair_dropped で 0 に戻す）
-        self.probe_listeners = []   # compaction_probe を受信するたびに呼ぶ関数（記録用。引数は JSON の文字列）
-        self.grid_listeners = []    # height_grid を受信するたびに呼ぶ関数（記録用。引数は JSON の文字列。T57）
         self._twist_zero_since = None   # 走行の指令が 0 でないのに twist がすべて 0 になり始めた時刻（古い Unity の検出）
         self.twist_error = None         # 古い Unity（twist が 0 のまま）と判断したときの説明
         self._request_id = int(time.time()) % 100000
@@ -78,8 +76,6 @@ class SimInterface(Node):
         self.create_subscription(Imu, C.TOPIC_IMU, self._on_imu, 50)
         self.create_subscription(FluidPressureArray, C.TOPIC_MAIN_PRESSURE, self._on_main_pressure, 50)
         self.create_subscription(String, C.TOPIC_EPISODE_STATUS, self._on_status, 10)
-        self.create_subscription(String, C.TOPIC_COMPACTION_PROBE, self._on_probe, 10)
-        self.create_subscription(String, C.TOPIC_HEIGHT_GRID, self._on_grid, 10)
         self.pub_vel = self.create_publisher(Twist, C.TOPIC_CMD_VEL, 10)
         self.pub_blade = self.create_publisher(JointCmd, C.TOPIC_BLADE_CMD, 10)
         self.pub_episode = self.create_publisher(String, C.TOPIC_EPISODE_CMD, 10)
@@ -265,17 +261,6 @@ class SimInterface(Node):
         st = self.status or {}
         return {"agx_version": st.get("agx_version"), "agxunity_version": st.get("agxunity_version")}
 
-    def _on_probe(self, msg):
-        """CompactionProbe（Unity）の記録を受信し、記録用の関数に JSON の文字列のまま渡す。
-        解釈と保存は CompactionRecorder が行う（request_id が一致するものだけを保存する）"""
-        for cb in list(self.probe_listeners):
-            cb(msg.data)
-
-    def _on_grid(self, msg):
-        """HeightGridProbe（Unity）の高さのグリッドを受信し、記録用の関数に JSON の文字列のまま渡す（T57）"""
-        for cb in list(self.grid_listeners):
-            cb(msg.data)
-
     # ----- 時間 -----
     def now(self):
         """シミュレーション時刻 [s]"""
@@ -358,10 +343,6 @@ class SimInterface(Node):
             "phase": "setup",
             "soil": episode.soil.to_msg_dict(),
             "terrain_ops": [op.to_msg_dict() for op in episode.terrain_ops()],
-            # Unity の CompactionProbe に、このエピソードの締固めを記録させるか
-            "record_compaction": bool(episode.RECORD_COMPACTION),
-            # Unity の HeightGridProbe に、このエピソードの高さのグリッドを記録させるか（T57）
-            "record_height_grid": bool(getattr(episode, "RECORD_HEIGHT_GRID", False)),
         }
         msg = String(data=json.dumps(cmd))
         deadline = time.monotonic() + C.SETUP_TIMEOUT

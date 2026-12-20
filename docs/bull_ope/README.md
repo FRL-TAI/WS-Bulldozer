@@ -31,7 +31,7 @@ ws-bulldozer/
 │  │  ├ apps/               collect_data.py（収集）、test_episode.py（試走と点検）
 │  │  ├ core/               runner.py（1エピソードの手順、指令の確認、安全の確認）
 │  │  ├ ros/                sim_interface.py（トピックの送受信、シーンの読み込み直し、速度の計算）
-│  │  ├ recording/          recorder.py（CSV への記録）、compaction_recorder.py（締固めの記録）、
+│  │  ├ recording/          recorder.py（CSV への記録）、terrain_recorder.py（地形の高さの格子の記録）、
 │  │  │                     json_utils.py（JSON に書く前の型の変換）
 │  │  ├ episodes/
 │  │  │  ├ episode.py       エピソードの基底クラスとデータ構造
@@ -152,8 +152,6 @@ N_CUT=0 N_PW=0 N_PILE=30 OUT=data/production_pile \
 | `/d37pxi_24/upper_body_rot` | `sensor_msgs/Imu` | 受信 | 車体の IMU。加速度（`linear_acceleration`）だけを記録に使う |
 | `/d37pxi_24/main_fluid_pressure` | `com3_msgs/FluidPressureArray` | 受信 | シリンダのメイン圧（6 個） |
 | `/sim/episode_status` | `std_msgs/String`（JSON） | 受信 | Unity の状態（5 Hz と、指令の処理直後）。AGX から読み戻した土質など |
-| `/sim/compaction_probe` | `std_msgs/String`（JSON） | 受信 | 締固めの記録（`RECORD_COMPACTION` のエピソードだけ。[3.3](#33-締固めの記録_compactioncsv)） |
-| `/sim/height_grid` | `std_msgs/String`（JSON） | 受信 | 高さのグリッドの記録（`RECORD_HEIGHT_GRID` のエピソードだけ。[3.4](#34-高さのグリッドの記録_heightgridcsv)） |
 | `/d37pxi_24/cmd_vel` | `geometry_msgs/Twist` | 送信 | 前進・後退の速度（`linear.x`）と旋回の角速度（`angular.z`） |
 | `/d37pxi_24/blade_cmd` | `com3_msgs/JointCmd` | 送信 | 排土板の速度指令（`control_type = 1`）。OperaSim は配列の順番 [0] lift、[1] tilt、[2] angle で読むので、必ず3要素で送る |
 | `/sim/episode_cmd` | `std_msgs/String`（JSON） | 送信 | Unity への指令（下の表） |
@@ -268,6 +266,8 @@ T83b8 段2 より前の記録（2.37 と、2.42 の T83b8 段1 まで）は、`b
 出力のフォルダの構成と `episodes.jsonl` の列は [output_data.md](output_data.md) を参照。
 
 ### 3.3 締固めの記録（*_compaction.csv）
+> 2026-12-21 に Unity の `CompactionProbe`（`/sim/compaction_probe`）を消したので、今の記録にはない。この節は前の記録を読むための説明として残す。溝の底など地形の高さは `*_terrain.npz`（3.5）から求める（`analysis/terrain/trench.py`）。
+
 クラス属性 `RECORD_COMPACTION` が True のエピソード（現在は `ex_compaction_passes`・`ex_compaction_bands`・`ex_compaction_then_cut`・`ex_compaction_patterns`・`ex_compaction_levels`）では、Unity の `CompactionProbe` が、地形のマスの高さと締固めの程度を `/sim/compaction_probe` に送る。`bull_ope` の `CompactionRecorder`（`recording/compaction_recorder.py`）がそれを受け取り、時系列データの CSV の隣に `<時系列データの名前>_compaction.csv` として保存する。
 
 | 項目 | 内容 |
@@ -305,6 +305,8 @@ T83b8 段2 より前の記録（2.37 と、2.42 の T83b8 段1 まで）は、`b
 
 
 ### 3.4 高さのグリッドの記録（*_heightgrid.csv）
+> 2026-12-21 に Unity の `HeightGridProbe`（`/sim/height_grid`）を消したので、今の記録にはない。この節は前の記録を読むための説明として残す。溝の底など地形の高さは `*_terrain.npz`（3.5）から求める（`analysis/terrain/trench.py`）。
+
 クラス属性 `RECORD_HEIGHT_GRID` が True のエピソード（`ex_heightgrid_check_pile_push`・`ex_screen_*`）では、Unity の `HeightGridProbe`（`Assets/Research/DataCollection/Scripts/Terrain/HeightGridProbe.cs`）が、粒子を含む地表の高さを格子で `/sim/height_grid` に送る（T57）。`bull_ope` の `HeightGridRecorder`（`recording/compaction_recorder.py`）がそれを受け取り、時系列データの CSV の隣に `<時系列データの名前>_heightgrid.csv` として保存する。送り方・混ざらない仕組み・閉じ方は締固めの記録（3.3）と同じ。
 
 | 項目 | 内容 |

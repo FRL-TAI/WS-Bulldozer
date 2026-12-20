@@ -32,8 +32,8 @@ run_<日時>_<実行名>/
 ├ episodes.csv             同じ内容の表（全エピソードが終わったときに作成）
 ├ ep0000_dataset_flat_cut.csv   時系列データ（1エピソード1ファイル）
 ├ ep0001_dataset_flat_cut.csv
-├ ep0002_<名前>_compaction.csv  締固めの記録（RECORD_COMPACTION のエピソードだけ）
-├ ep0002_<名前>_heightgrid.csv  高さのグリッドの記録（RECORD_HEIGHT_GRID のエピソードだけ。README の 3.4）
+├ ep0002_<名前>_compaction.csv  締固めの記録（RECORD_COMPACTION のエピソードだけ。2026-12-21 より前の記録）
+├ ep0002_<名前>_heightgrid.csv  高さのグリッドの記録（2026-12-21 より前の記録。RECORD_HEIGHT_GRID のエピソードだけ。README の 3.4）
 ├ ep0000_<名前>_terrain.npz     地形の高さの格子（すべてのエピソード。README の 3.5）
 └ check_collection.md など  点検の結果（run_production.sh や点検のスクリプトが作る）
 ```
@@ -50,8 +50,8 @@ run_<日時>_<実行名>/
 | `soil_cohesion`、`soil_friction_angle_deg`、`soil_density`、`soil_swell_factor`、`soil_youngs_modulus`、`soil_hardening_ke`、`soil_hardening_ne` | 要求した土質（指定しなかったものは `null`） |
 | `param_*` | 操作のパラメータ（エピソードの種類による。例：`dataset_flat_cut` は `param_depth`・`param_speed`、`dataset_flat_piecewise` は `param_depths`・`param_speeds`（3区間のリスト）、`dataset_pile_push` は `param_pile_start`・`param_pile_length`・`param_pile_height`・`param_depth`・`param_speed`） |
 | `n_terrain_ops` | 地形の加工の件数 |
-| `record_compaction` | 締固めを記録するエピソードか（`RECORD_COMPACTION`） |
-| `record_height_grid` | 高さのグリッドを記録するエピソードか（`RECORD_HEIGHT_GRID`。T57 より前の記録にはない） |
+| `record_compaction` | 締固めを記録するエピソードか（`RECORD_COMPACTION`。2026-12-21 に締固めの記録を消したので、それ以後の記録にはない） |
+| `record_height_grid` | 高さのグリッドを記録するエピソードか（`RECORD_HEIGHT_GRID`。2026-12-21 に高さのグリッドの記録を消したので、それ以後の記録にはない。T57 より前の記録にはない） |
 | `ground_h0` | 切削深さの基準とした地面の高さ [m]（T83b8 段2 から `/sim/terrain_truth` の格子から求めた値。README の 3.2） |
 | `h0_grid_n`、`h0_grid_wait` | `ground_h0` を求めるのに使った格子の数と、待った時間 [s]（T83b8 段1 から） |
 | `label_c`、`label_phi`、`label_rho0`、`label_swell`、`label_E0`、`label_KE`、`label_NE` | AGX から読み戻した土質（ラベル） |
@@ -61,8 +61,8 @@ run_<日時>_<実行名>/
 | `raise_depth_over_max` | 上げる区間で実際の深さが `MAX_ACTUAL_DEPTH` を超えた場合の最大値 [m]。超えなければ `null` |
 | `rows`、`path` | 時系列データの行数とパス |
 | `cut_compaction_steps`、`cut_compaction_min`、`cut_compaction_max`、`cut_compaction_below1_frac`、`cut_compaction_first_cross_t` | T83b8 段2 より前の記録だけ。削っている層の締固めの程度（`state_cut_compaction_mean`）の、running 中の集計（下の「削っている層の締固め」） |
-| `compaction_path`、`compaction_snapshots`、`compaction_rows`、`compaction_final` | 締固めの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_compaction` のエピソードだけ） |
-| `heightgrid_path`、`heightgrid_snapshots`、`heightgrid_rows`、`heightgrid_final` | 高さのグリッドの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_height_grid` のエピソードだけ） |
+| `compaction_path`、`compaction_snapshots`、`compaction_rows`、`compaction_final` | 2026-12-21 より前の記録だけ。締固めの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_compaction` のエピソードだけ） |
+| `heightgrid_path`、`heightgrid_snapshots`、`heightgrid_rows`、`heightgrid_final` | 2026-12-21 より前の記録だけ。高さのグリッドの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_height_grid` のエピソードだけ） |
 | `terrain_path`、`terrain_frames`、`terrain_initial_changed` | 地形の高さの格子の記録のパス、記録した枚数、`elevation_initial` が変わった回数（README の 3.5） |
 | `status` | `ok`、`skipped: 理由`、`error: 内容` |
 

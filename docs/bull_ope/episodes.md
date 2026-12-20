@@ -86,8 +86,6 @@
 | 操作 | `operation(obs)` | 各時刻の観測から、速度・目標の深さ・旋回の角速度を返す |
 | 終了条件 | `is_done(obs)` | 既定は走行距離 `MAX_DISTANCE`（10 m）または時間 `TIMEOUT`（60 秒） |
 | 締固めの操作の要否 | クラス属性 `REQUIRES_GRID_CONTROL` | True なら Unity 側の `AGX_GRID_CONTROL` が必要 |
-| 締固めの記録 | クラス属性 `RECORD_COMPACTION` | True なら Unity の `CompactionProbe` が地形の高さと締固めの程度を送り、`<名前>_compaction.csv` に保存する（[README の 3.3](README.md#33-締固めの記録_compactioncsv)） |
-| 高さのグリッドの記録 | クラス属性 `RECORD_HEIGHT_GRID` | True なら Unity の `HeightGridProbe` が粒子を含む地表の高さを格子で送り、`<名前>_heightgrid.csv` に保存する（[README の 3.4](README.md#34-高さのグリッドの記録_heightgridcsv)） |
 
 | データ構造 | 内容 |
 | --- | --- |

@@ -59,7 +59,6 @@ SENS_COMPACTION_RECT = (-5.0, 18.0, -2.5, 2.5)   # エピソード座標の x_st
 
 class _Design(Episode):
     """共通部分（name がないので一覧には出ない）"""
-    RECORD_HEIGHT_GRID = True
     DEPTH = 0.09
     SPEED = 0.5
     MAX_DISTANCE = L_MAX

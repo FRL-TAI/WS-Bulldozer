@@ -13,7 +13,7 @@
   3. runner が終わったら、刃を上げたまま後退で開始位置へ戻る。戻り始めたら、記録と同じ行（記録の CSV に書いた行そのもの）から
      bull_ope.estimation.features で 63 入力を作り、(i)（5 seed の平均）で推論して /estimation/soil に [c (Pa), φ (deg)] を送る。
   4. 開始位置（±0.2 m）に着いたら止めて realtime を送る（推定値はパネルに残る）。
-記録：<out>/<実行名>/ に、ep*_<名前>.csv（既存の記録と同じ形。戻る間は記録しない）・*_heightgrid.csv・
+記録：<out>/<実行名>/ に、ep*_<名前>.csv（既存の記録と同じ形。戻る間は記録しない）・*_terrain.npz・
   demo.jsonl（真値・推定値・入力・時刻）を書く。
 
 決定：notes の decisions/2026-12-15_推定の作業の後に戻りながら(i)で推論する.md

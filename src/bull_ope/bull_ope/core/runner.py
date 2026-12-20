@@ -5,7 +5,7 @@
 0. シーンの読み込み直し(機体・地形・AGX の状態をすべて初期状態に戻す)
 1. 設定（土質・地形の加工）
 2. 地面高さの計測
-3. 記録開始（エピソードの CSV と、RECORD_COMPACTION のエピソードでは締固めの CSV、RECORD_HEIGHT_GRID のエピソードでは高さのグリッドの CSV）
+3. 記録開始（エピソードの CSV と、地形の高さの格子 *_terrain.npz）
 4. 排土板を下げる
 5. 走行
 6. 排土板を上げる
@@ -22,7 +22,6 @@ import numpy as np
 from .. import config as C
 from ..episodes import Command, Observation
 from ..estimation import grid_terrain as GT
-from ..recording.compaction_recorder import CompactionRecorder, HeightGridRecorder
 from ..recording.terrain_recorder import TerrainRecorder
 from ..recording.recorder import Recorder
 
@@ -43,8 +42,6 @@ class EpisodeRunner:
     def __init__(self, iface):
         self.iface = iface
         self.recorder = Recorder(iface)
-        self.compaction = CompactionRecorder(iface)
-        self.heightgrid = HeightGridRecorder(iface)   # T57
         self.terrain = TerrainRecorder(iface)         # T83b6（地形の高さの格子）
         self.grid_probe = GT.GridTerrainProbe(iface)  # T83b8（格子から地形 3 成分を作り、記録の列 grid_* に出す）
         self.recorder.row_sources.append(lambda: self.grid_probe.latest)
@@ -225,15 +222,6 @@ class EpisodeRunner:
             # 地形の高さの格子（/sim/terrain_truth、T83b6）を同じ範囲で <名前>_terrain.npz に記録する
             self.terrain.start(os.path.splitext(csv_path)[0] + "_terrain.npz",
                                phase_fn=lambda: self.recorder.phase)
-            # 締固めの記録は、Unity の CompactionProbe が phase "lowering" から送り始める。
-            # setup の request_id が一致するものだけを保存するので、前のエピソードの記録は混ざらない
-            if episode.RECORD_COMPACTION:
-                comp_path = os.path.splitext(csv_path)[0] + "_compaction.csv"
-                self.compaction.start(comp_path, st.get("request_id"))
-            # 高さのグリッド（T57）も、Unity の HeightGridProbe が phase "lowering" から送り始める
-            if episode.RECORD_HEIGHT_GRID:
-                grid_path = os.path.splitext(csv_path)[0] + "_heightgrid.csv"
-                self.heightgrid.start(grid_path, st.get("request_id"))
         summary = {
             "ground_h0": h0, **h0g, **labels,
             # 開始位置・向き（読み込み直しで毎回同じ状態から始まっているかの記録）
@@ -249,7 +237,8 @@ class EpisodeRunner:
                 d0 = -C.RAISE_HEIGHT
             self.recorder.target_depth, self.recorder.depth_clipped = d0, clipped
             # 刃先が最初から目標の LOWER_TOLERANCE 以内にあっても、lowering を飛ばさない（T65）。
-            # Unity の HeightGridProbe・CompactionProbe は phase "lowering" を見て記録を始めるので、
+            # （T65 で、Unity の HeightGridProbe・CompactionProbe が phase "lowering" を見て記録を始めるために入れた。
+            #  2 つは消したが、lowering の行を必ず残すためにこのまま使う）
             # (1) MIN_LOWER_TIME 以上たち、(2) Unity の episode_status の phase が "lowering" になったと確かめ、
             # その後にシミュレーション時刻が1周期以上進んでから抜ける。LOWER_TIMEOUT はそのまま。
             MIN_LOWER_TIME = 0.2
@@ -301,9 +290,6 @@ class EpisodeRunner:
             iface.stop_all()
             summary["raise_depth_over_max"] = self._depth_over_max
         except BaseException:
-            # エラーや Ctrl+C で止まった場合は、最後の記録を待たずに締固めの CSV を閉じる
-            self.compaction.finish(timeout=0)
-            self.heightgrid.finish(timeout=0)
             raise
         finally:
             # 7. 記録終了（エラーや Ctrl+C で止まった場合も必ず実行する）
@@ -311,8 +297,5 @@ class EpisodeRunner:
             summary.update(self.terrain.stop())
             iface.stop_all()
 
-        # done にすると、Unity の CompactionProbe が最後の記録（final）を送る。それを受け取ってから閉じる
         self._phase("done")
-        summary.update(self.compaction.finish(timeout=3.0))
-        summary.update(self.heightgrid.finish(timeout=3.0))
         return summary
