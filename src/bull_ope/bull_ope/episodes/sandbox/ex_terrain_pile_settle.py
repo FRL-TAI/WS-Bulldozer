@@ -7,6 +7,7 @@
 要 AGX_GRID_CONTROL（無効ならスキップされる）。
 """
 from ..episode import Command, Episode, TerrainOp
+from .ex_ident_flat_cut import BASE_SOIL
 from .ex_ident_pile_push import PILE_HEIGHT, PILE_LENGTH, PILE_START, PILE_WIDTH
 
 
@@ -14,6 +15,7 @@ class ExTerrainPileSettle(Episode):
     name = "ex_terrain_pile_settle"
     description = "【地形】pile_push と同じ盛土（3〜5 m・幅 3 m・0.3 m）を積み、排土板を上げたまま 10 s 止まる"
     REQUIRES_GRID_CONTROL = True
+    SOIL_RANGES = {k: (v, v) for k, v in BASE_SOIL.items()}   # dirt_1 に固定
     DURATION = 10.0   # 止まる時間 [s]
 
     def sample_params(self, rng):

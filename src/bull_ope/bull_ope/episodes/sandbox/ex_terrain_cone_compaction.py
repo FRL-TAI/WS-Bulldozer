@@ -10,6 +10,7 @@ terrain_ops（並んだ順に加工する。「締固め → 土を積む」の�
 要 AGX_GRID_CONTROL（無効ならスキップされる）。
 """
 from ..episode import Command, Episode, TerrainOp
+from .ex_ident_flat_cut import BASE_SOIL
 
 COMPACTION = 1.10
 CONES = ((4.0, 0.0, 0.5, 1.5), (8.0, 0.0, 0.5, 0.75))   # (x, y, height, radius) [m]
@@ -19,6 +20,7 @@ class ExTerrainConeCompaction(Episode):
     name = "ex_terrain_cone_compaction"
     description = "【地形】締固め 1.10 の上に円錐の山 2 つ（半径 1.5・0.75 m、高さ 0.5 m）を積み、10 s 止まってから深さ 2 cm で 10 m 押す"
     REQUIRES_GRID_CONTROL = True
+    SOIL_RANGES = {k: (v, v) for k, v in BASE_SOIL.items()}   # dirt_1 に固定
     WAIT = 10.0           # 止まる時間 [s]
     DEPTH = 0.02          # 押すときの刃先の深さ [m]
     SPEED = 0.5           # 押す速さ [m/s]
