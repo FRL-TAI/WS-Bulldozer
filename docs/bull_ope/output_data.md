@@ -52,14 +52,15 @@ run_<日時>_<実行名>/
 | `n_terrain_ops` | 地形の加工の件数 |
 | `record_compaction` | 締固めを記録するエピソードか（`RECORD_COMPACTION`） |
 | `record_height_grid` | 高さのグリッドを記録するエピソードか（`RECORD_HEIGHT_GRID`。T57 より前の記録にはない） |
-| `ground_h0` | 切削深さの基準とした地面の高さ [m] |
+| `ground_h0` | 切削深さの基準とした地面の高さ [m]（T83b8 段2 から `/sim/terrain_truth` の格子から求めた値。README の 3.2） |
+| `h0_grid_n`、`h0_grid_wait` | `ground_h0` を求めるのに使った格子の数と、待った時間 [s]（T83b8 段1 から） |
 | `label_c`、`label_phi`、`label_rho0`、`label_swell`、`label_E0`、`label_KE`、`label_NE` | AGX から読み戻した土質（ラベル） |
 | `label_maxDensity` | AGX から読み戻した締固めの上限の密度 maxDensity [kg/m³]。Unity は (2000/1474)·ρ にする（締固めの程度の上限はどの ρ でも約 1.357。`config.MAX_DENSITY_PER_DENSITY`）。この列を足す前の記録にはない（そのときの maxDensity は、上書きしたエピソードを除きシーンの 2,000 で一定） |
 | `start_x`、`start_y`、`start_yaw_deg` | 開始時の車体の位置 [m] と向き [deg]（毎回同じ状態から始まっているかの確認用） |
 | `run_time`、`run_distance` | 走行時間 [s] と走行距離 [m] |
 | `raise_depth_over_max` | 上げる区間で実際の深さが `MAX_ACTUAL_DEPTH` を超えた場合の最大値 [m]。超えなければ `null` |
 | `rows`、`path` | 時系列データの行数とパス |
-| `cut_compaction_steps`、`cut_compaction_min`、`cut_compaction_max`、`cut_compaction_below1_frac`、`cut_compaction_first_cross_t` | 削っている層の締固めの程度（`state_cut_compaction_mean`）の、running 中の集計（下の「削っている層の締固め」） |
+| `cut_compaction_steps`、`cut_compaction_min`、`cut_compaction_max`、`cut_compaction_below1_frac`、`cut_compaction_first_cross_t` | T83b8 段2 より前の記録だけ。削っている層の締固めの程度（`state_cut_compaction_mean`）の、running 中の集計（下の「削っている層の締固め」） |
 | `compaction_path`、`compaction_snapshots`、`compaction_rows`、`compaction_final` | 締固めの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_compaction` のエピソードだけ） |
 | `heightgrid_path`、`heightgrid_snapshots`、`heightgrid_rows`、`heightgrid_final` | 高さのグリッドの記録のパス、受け取った回数、行数、最後の記録が届いたか（`record_height_grid` のエピソードだけ） |
 | `terrain_path`、`terrain_frames`、`terrain_initial_changed` | 地形の高さの格子の記録のパス、記録した枚数、`elevation_initial` が変わった回数（README の 3.5） |
@@ -70,6 +71,8 @@ run_<日時>_<実行名>/
 - NumPy の型や NaN・無限大は、書き出す前に普通の型（NaN・無限大は `null`）に変換する（`recording/json_utils.py`）。
 
 ### 削っている層の締固め
+
+> T83b8 段2 より前の記録（2.37 と、2.42 の T83b8 段1 まで）の列。T83b8 段3 で Unity が `/sim/debug/soil_truth` を送るのをやめたので、今の記録にはない（README の 3.2）。
 時系列データには、地表の値（`state_compaction_*`）とは別に、刃先の高さの層の値を記録する（notes の decisions/2026-11-17_削っている層の締固めを案Aで記録する.md）。
 
 | 時系列データの列 | 内容 |
@@ -93,6 +96,8 @@ episodes.jsonl の要約（running 中に値があったステップだけで集
 **`dataset_pile_push` の山の体積**は、`param_pile_length` × 3.0 m × `param_pile_height`（緩い状態の体積）で計算できる。時系列データの `cut_volume` は地山を削った分だけで、山の量は含まない。
 
 ### 排土板の前の土の質量・掘削体積の列
+
+> T83b8 段2 より前の記録（2.37 と、2.42 の T83b8 段1 まで）の列。T83b8 段3 で Unity が `/sim/debug/soil_truth` を送るのをやめたので、今の記録にはない（README の 3.2）。
 時系列データの次の列は、Unity の `BladeStatePublisher.cs` が AGX 2.37 の Terrain の API（引数にショベルを取るもの。2.40 では Shovel 側に移り非推奨）で毎ステップ読む。この列を足す前の記録（本番データを含む）では、`front_soil_mass`・`excavated_volume_step` は常に NaN で、ほかの4列はない。
 
 | 列 | AGX の API | 中身 |
@@ -111,6 +116,9 @@ episodes.jsonl の要約（running 中に値があったステップだけで集
 - 土の山の量としては、引き続き `cut_volume`（地山を削った体積の積算。頭打ちの前だけ）を使う。`front_soil_mass` を使うかは、notes の docs/phase1.md §4.1 で決める。
 
 ### 土の山の体積の列（T15）
+
+> T83b8 段2 より前の記録（2.37 と、2.42 の T83b8 段1 まで）の列。T83b8 段3 で Unity が `/sim/debug/soil_truth` を送るのをやめたので、今の記録にはない（README の 3.2）。
+> 同じ名前の `pile_volume_vis_wide`・`vis_net_pos`・`vis_net_neg` は今の記録にもあるが、`bull_ope` が `/sim/terrain_truth` の格子から求めた値（README の 3.2）。
 時系列データの次の列は、Unity の `PileVolume.cs`（`BladeStatePublisher.cs` から毎ステップ呼ぶ）が求める。定義は notes の decisions/2026-11-17_土の山の体積の定義と入力の決め方.md。この列を足す前の記録にはない。
 
 V_pile = Σ（範囲内のマス）max(h − h0, 0)·A ＋ M_dyn ÷ (ρ/s)
@@ -144,6 +152,8 @@ V_pile = Σ（範囲内のマス）max(h − h0, 0)·A ＋ M_dyn ÷ (ρ/s)
 - 解析は `analysis/phase1/check_pile_volume.py`（V_pile）、`analysis/phase1/check_pile_volume_vis.py`（`pile_volume_vis` と V_pile・膨張率の比較）、`analysis/phase1/check_vis_net.py`（`vis_net` と膨張率）。
 
 ### 前方の地面の高さの列（T23）
+
+> T83b8 段2 より前の記録（2.37 と、2.42 の T83b8 段1 まで）の列。T83b8 段3 で Unity が `/sim/debug/soil_truth` を送るのをやめたので、今の記録にはない（README の 3.2）。
 `ground_ahead`・`ground_profile_*` は Unity の TerrainData（AGX の地形の高さ場を毎ステップ書き戻したもの）を読むので、粒子（動く土）を含まず、1ステップ（20 ms）遅れる。地形の経路と模擬 LiDAR のために、同じ8点（刃先の中点から水平の前方 25 cm ごと、25〜200 cm）で次の列を足した（notes の decisions/2026-11-17_粒子を含む高さの列とground_profileの扱い.md）。Unity の `BladeStatePublisher.cs` が求める。この列を足す前の記録にはない。
 
 | 列 | 中身 |

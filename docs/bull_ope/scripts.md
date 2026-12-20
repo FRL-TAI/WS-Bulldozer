@@ -23,7 +23,7 @@ source install/setup.bash
     ```
     ros2 topic echo /sim/episode_status --once
     ros2 topic echo /d37pxi_24/blade_state --once
-    ros2 topic echo /sim/debug/soil_truth --once
+    ros2 topic echo /sim/earthmoving_truth --once
     ros2 topic hz /sim/terrain_truth         # 地形の格子（約 10 Hz、シミュレーション時刻）
     ```
 

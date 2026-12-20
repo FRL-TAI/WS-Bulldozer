@@ -17,7 +17,7 @@
 | 1 | Unity にシーンの読み込み直し（`reload`）を依頼し、`boot_id` が変わって新しいシーンのトピックがそろうまで待つ（最大 `RELOAD_TIMEOUT`）。その後 `RELOAD_SETTLE`（1 秒）待つ | reloading | しない |
 | 2 | Unity にエピソードの設定（`setup`：土質、粒子の削除、地形のリセット、地形の加工）を依頼する。AGX から読み戻した土質が要求と一致するか確かめる | setup | しない |
 | 3 | `SETTLE_TIME`（2 秒）待つ（機体が着地して落ち着くのを待つ） | setup | しない |
-| 4 | 刃先の 0.5 m 前の地面の高さを 0.5 秒間測り、その中央値を切削深さの基準 `ground_h0` とする。車体の位置・向き・傾きを開始時の基準として記憶する | setup | しない |
+| 4 | 刃先の 0.5 m 前の地面の高さを 0.5 秒間測り、その中央値を切削深さの基準 `ground_h0` とする。高さは `/sim/terrain_truth` の格子の `elevation` を双一次補間した値（T83b8 段2。前は Unity の地形の高さ `ground_ahead` で、それより 0.46 mm 低い。格子が 2 秒届かなければエラー）。使った格子の数・待った時間は `h0_grid_n`・`h0_grid_wait`。車体の位置・向き・傾きを開始時の基準として記憶する | setup | しない |
 | 5 | 停止したまま、排土板を最初の目標深さまで下げる（最大 `LOWER_TIMEOUT` 秒、誤差 `LOWER_TOLERANCE` 以内で終了） | lowering | する |
 | 6 | エピソードの `operation()` に従って走る。終了条件（既定は走行距離 `MAX_DISTANCE` か時間 `TIMEOUT`）を満たすまで | running | する |
 | 7 | 停止し、排土板を元の地面から `RAISE_HEIGHT`（0.3 m）の高さまで上げる（`RAISE_TIME` 秒） | raising | する |
