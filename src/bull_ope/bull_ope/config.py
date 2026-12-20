@@ -4,7 +4,7 @@ import os
 # ---------------- トピック ----------------
 NS = "/d37pxi_24"
 TOPIC_BLADE_STATE = f"{NS}/blade_state"        # BladeStatePublisher.cs（排土板の値。sim_time・力・刃先・幅・角度）
-TOPIC_EARTHMOVING_TRUTH = "/sim/earthmoving_truth"  # BladeStatePublisher.cs（推定器に効きそうなマクロな量 7 個。T83b7）。
+TOPIC_EARTHMOVING_TRUTH = "/sim/earthmoving_truth"  # EarthmovingTruthPublisher.cs（SimTruth。推定器に効きそうなマクロな量 7 個。T83b7）。
                                                    # T83b8 から blade_state と sim_time で突き合わせて 1 行にする（記録の基準）
 # earthmoving_truth の値の名前（sim_time を除く 6 個。ep*.csv の列。T83b8）
 EARTHMOVING_NAMES = ("wedge_mass", "front_flow_mass", "inner_fill_ratio",

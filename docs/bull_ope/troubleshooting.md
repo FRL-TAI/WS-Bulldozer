@@ -4,7 +4,7 @@
 ## 起動・通信
 | 症状 | 確かめること |
 | --- | --- |
-| 「受信待ち: […]」が続く | Unity が Play 中か。ROS-TCP-Endpoint が動いているか。`DataCollection` のコンポーネントが有効か。`ros2 topic list` に該当のトピックがあるか |
+| 「受信待ち: […]」が続く | Unity が Play 中か。ROS-TCP-Endpoint が動いているか。研究用の GameObject（`SimControl`・`MachineSensors`・`SimTruth`）のコンポーネントが有効か。`ros2 topic list` に該当のトピックがあるか |
 | 「受信待ち: … episode_cmd の購読（Unity 側）」が続く | Unity の `SimEpisodeManager` が `/sim/episode_cmd` を購読していない。Play と ROS-TCP の接続を確かめる |
 | 「シーンの読み込み直しが完了しません」 | `SimEpisodeManager` が `reload` を受け取っているか、`SceneReloader` が付いているか。Unity の Console に「シーン … を読み込み直します」が出ているか |
 | 「Unity から設定完了の応答がありません」 | `SimEpisodeManager` が動いているか（`ros2 topic echo /sim/episode_status`）。ROS-TCP-Endpoint との接続が増え続けていないか（下の行） |
